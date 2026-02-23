@@ -65,7 +65,8 @@ const ManageSchedule = ({ setCurrentPage }) => {
             });
             fetchTasks();
         } catch (err) {
-            alert('Error adding task');
+            console.error('Error adding task:', err);
+            alert(`Error adding task: ${err.response?.data || err.message}`);
         }
     };
 

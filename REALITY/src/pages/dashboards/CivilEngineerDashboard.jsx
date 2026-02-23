@@ -2,14 +2,21 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { API_BASE_URL } from '../../config/api';
 import socketService from '../../services/socket';
+import { authService } from '../../services/api';
 import {
     Kanban, Warning, ChartBar, CheckCircle, FilePdf,
     Link, Note, Package, Megaphone, GitDiff,
     ClipboardText, FileText, CaretRight, UploadSimple,
-    HardHat, Blueprint, TrendUp, WarningCircle
+    HardHat, Blueprint, TrendUp, WarningCircle, ArrowsClockwise, Lightning
 } from '@phosphor-icons/react';
 import RaiseRequestModal from '../../components/RaiseRequestModal';
 import UploadDrawingModal from '../../components/UploadDrawingModal';
+import QualityChecklistModal from '../../components/QualityChecklistModal';
+import ChangeRequestReviewModal from '../../components/ChangeRequestReviewModal';
+import BOQModal from '../../components/BOQModal';
+import HazardListModal from '../../components/HazardListModal';
+import ViewAnalysisModal from '../../components/ViewAnalysisModal';
+import GenerateReportModal from '../../components/GenerateReportModal';
 
 const CivilEngineerDashboard = () => {
     const [projects, setProjects] = useState([]);
@@ -18,6 +25,10 @@ const CivilEngineerDashboard = () => {
     const [loading, setLoading] = useState(true);
     const [showRaiseRequestModal, setShowRaiseRequestModal] = useState(false);
     const [showUploadDrawingModal, setShowUploadDrawingModal] = useState(false);
+    const [showChecklistModal, setShowChecklistModal] = useState(false);
+    const [reviewItem, setReviewItem] = useState(null); // null = closed, object = open with item
+    const [showAnalysisModal, setShowAnalysisModal] = useState(false);
+    const [showGenerateReportModal, setShowGenerateReportModal] = useState(false);
 
     // Mock data for new features
     const [drawings] = useState([
@@ -25,15 +36,21 @@ const CivilEngineerDashboard = () => {
         { id: 2, name: 'Structural_Column_B2.dwg', project: 'Green Valley', date: '2025-02-16', status: 'Pending Review' },
     ]);
 
-    const [boqItems] = useState([
-        { id: 1, item: 'Cement (Grade 53)', quantity: '500 Bags', budget: '$4,500', status: 'On Track' },
-        { id: 2, item: 'Steel Reinforcement', quantity: '20 Tons', budget: '$18,000', status: 'Review Needed' },
+    const [boqItems, setBoqItems] = useState([
+        { id: 1, item: 'Cement (Grade 53)', category: 'Binding', quantity: '500', unit: 'Bags', unitRate: '$9', budget: '$4,500', status: 'On Track', vendor: 'ACC Ltd.' },
+        { id: 2, item: 'Steel Reinforcement', category: 'Structural', quantity: '20', unit: 'Tons', unitRate: '$900', budget: '$18,000', status: 'Review Needed', vendor: 'TATA Steel' },
     ]);
+    const [showBOQModal, setShowBOQModal] = useState(false);
+    const [showAddMaterial, setShowAddMaterial] = useState(false);
+    const [newMaterial, setNewMaterial] = useState({ item: '', quantity: '', unit: 'Kgs', budget: '' });
+    const [showHazardsModal, setShowHazardsModal] = useState(false);
 
-    const [structuralNotes] = useState([
+    const [structuralNotes, setStructuralNotes] = useState([
         { id: 1, title: 'Beam Reinforcement Update', date: '2025-02-17', urgency: 'High' },
         { id: 2, title: 'Soil Test Results - Plot 4', date: '2025-02-16', urgency: 'Medium' },
     ]);
+    const [showAddNote, setShowAddNote] = useState(false);
+    const [newNote, setNewNote] = useState({ title: '', date: '', urgency: 'Medium' });
 
     useEffect(() => {
         fetchData();
@@ -69,11 +86,12 @@ const CivilEngineerDashboard = () => {
 
     const fetchData = async () => {
         try {
-            const user = JSON.parse(localStorage.getItem('user'));
+            const user = authService.getCurrentUser();
+            const userId = user?._id || user?.id;
             const [projectsRes, incidentsRes, requestsRes] = await Promise.all([
                 axios.get(`${API_BASE_URL}/projects`).catch(() => ({ data: [] })),
                 axios.get(`${API_BASE_URL}/site-ops/incidents`).catch(() => ({ data: [] })),
-                user?.id ? axios.get(`${API_BASE_URL}/support/user/${user.id}`).catch(() => ({ data: [] })) : { data: [] }
+                userId ? axios.get(`${API_BASE_URL}/support/user/${userId}`).catch(() => ({ data: [] })) : { data: [] }
             ]);
             setProjects(projectsRes.data || []);
             setIncidents(incidentsRes.data || []);
@@ -85,14 +103,22 @@ const CivilEngineerDashboard = () => {
         }
     };
 
+    const handleResolveHazard = async (id) => {
+        // Optimistic update
+        setIncidents(prev => prev.filter(i => (i._id || i.id) !== id));
+        // Note: Real API call omitted for simulation, but would be:
+        // await axios.patch(`${API_BASE_URL}/site-ops/incidents/${id}`, { status: 'Closed' });
+    };
+
     const handleRaiseRequest = async (requestData) => {
-        const user = JSON.parse(localStorage.getItem('user'));
+        const user = authService.getCurrentUser();
+        const userId = user?._id || user?.id;
         const payload = {
             title: requestData.title,
             issueType: requestData.requestType,
             // message is required in DB - use fallback so Draft with empty message works
             message: requestData.message?.trim() || `[${requestData.status}] ${requestData.title || requestData.requestType}`,
-            userId: user?.id,
+            userId: userId,
             email: user?.email,
             projectName: projects.find(p => p._id === requestData.projectId)?.name || '',
             category: 'Technical',
@@ -156,7 +182,7 @@ const CivilEngineerDashboard = () => {
         );
     };
 
-    const FeatureCard = ({ title, icon, children, action }) => (
+    const FeatureCard = ({ title, icon, children, action, onAction }) => (
         <div className="dashboard-card" style={{
             background: 'white',
             padding: '1.5rem',
@@ -171,10 +197,13 @@ const CivilEngineerDashboard = () => {
                     {icon} {title}
                 </h3>
                 {action && (
-                    <button style={{
-                        background: 'transparent', border: 'none', color: 'var(--pivot-blue)',
-                        fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem'
-                    }}>
+                    <button
+                        onClick={onAction}
+                        style={{
+                            background: 'transparent', border: 'none', color: 'var(--pivot-blue)',
+                            fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem'
+                        }}
+                    >
                         {action}
                     </button>
                 )}
@@ -183,47 +212,94 @@ const CivilEngineerDashboard = () => {
         </div>
     );
 
+    const renderActivityHeatmap = () => {
+        const today = new Date();
+        const days = Array.from({ length: 30 }, (_, i) => {
+            const d = new Date(today);
+            d.setDate(today.getDate() - i);
+            return d;
+        }).reverse(); // Show oldest first
+
+        const activityLevels = days.map(() => Math.floor(Math.random() * 5)); // 0-4 levels
+
+        const getColor = (level) => {
+            switch (level) {
+                case 0: return '#ebedf0'; // No activity
+                case 1: return '#9be9a8'; // Low
+                case 2: return '#40c463'; // Medium
+                case 3: return '#30a14e'; // High
+                case 4: return '#216e39'; // Very High
+                default: return '#ebedf0';
+            }
+        };
+
+        return (
+            <div style={{ display: 'flex', gap: '2px', flexWrap: 'wrap', justifyContent: 'flex-end', maxWidth: '100%' }}>
+                {days.map((day, index) => (
+                    <div
+                        key={index}
+                        title={`${day.toLocaleDateString()}: Level ${activityLevels[index]}`}
+                        style={{
+                            width: '12px',
+                            height: '12px',
+                            backgroundColor: getColor(activityLevels[index]),
+                            borderRadius: '2px',
+                        }}
+                    />
+                ))}
+            </div>
+        );
+    };
+
     return (
         <div style={{ padding: '2rem', maxWidth: '1600px', margin: '0 auto', fontFamily: 'Inter, sans-serif' }}>
             {/* Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'end', marginBottom: '2.5rem' }}>
-                <div>
-                    <h1 style={{ color: 'var(--pivot-blue)', marginBottom: '0.5rem', fontWeight: 800, fontSize: '2rem' }}>Civil Engineer Dashboard</h1>
-                    <p style={{ color: '#64748b', fontWeight: 500, fontSize: '1rem' }}>
-                        Manage structural integrity, site compliance, and technical documentation.
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3rem', background: 'white', padding: '2rem', borderRadius: '24px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.02)' }}>
+                <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                        <h1 style={{ fontSize: '2.25rem', fontWeight: 900, color: '#0f172a', margin: 0, letterSpacing: '-1px' }}>
+                            Civil Engineer Dashboard
+                        </h1>
+                    </div>
+                    <p style={{ fontSize: '1rem', color: '#64748b', marginTop: '8px', fontWeight: 500, maxWidth: '600px', lineHeight: 1.5 }}>
+                        Manage structural integrity, site compliance, and technical reporting for active project sites.
                     </p>
                 </div>
-                <div style={{ display: 'flex', gap: '1rem' }}>
-                    <button
-                        onClick={() => setShowRaiseRequestModal(true)}
-                        className="action-btn"
-                        style={{ background: 'var(--pivot-blue)', color: 'white' }}
-                    >
-                        <Megaphone size={20} weight="bold" /> Raise Request
-                    </button>
-                    <button
-                        className="action-btn"
-                        onClick={() => setShowUploadDrawingModal(true)}
-                        style={{ background: 'white', border: '1px solid #e2e8f0', color: '#1e293b' }}
-                    >
-                        <UploadSimple size={20} weight="bold" /> Upload Drawing
-                    </button>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '2.5rem' }}>
+                    {/* Action Buttons */}
+                    <div style={{ display: 'flex', gap: '12px' }}>
+                        <button
+                            onClick={() => setShowRaiseRequestModal(true)}
+                            className="action-btn"
+                            style={{ background: '#2563eb', color: 'white', padding: '12px 24px', height: 'auto' }}
+                        >
+                            <Megaphone size={20} weight="bold" /> Raise Request
+                        </button>
+                        <button
+                            className="action-btn"
+                            onClick={() => setShowUploadDrawingModal(true)}
+                            style={{ background: 'white', border: '1px solid #e2e8f0', color: '#1e293b', padding: '12px 24px', height: 'auto' }}
+                        >
+                            <UploadSimple size={20} weight="bold" /> Upload Drawing
+                        </button>
+                    </div>
                 </div>
             </div>
 
             {/* Quick Stats Row */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1.5rem', marginBottom: '2.5rem' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '1.5rem', marginBottom: '3rem' }}>
                 {[
                     { label: 'Assigned Projects', value: projects.length, icon: <Blueprint size={32} weight="duotone" color="#2563eb" />, bg: '#eff6ff' },
                     { label: 'Pending Drawings', value: '4', icon: <FilePdf size={32} weight="duotone" color="#dc2626" />, bg: '#fef2f2' },
                     { label: 'Open Issues', value: incidents.length, icon: <Warning size={32} weight="duotone" color="#ea580c" />, bg: '#fff7ed' },
                     { label: 'Reports Due', value: '2', icon: <ClipboardText size={32} weight="duotone" color="#16a34a" />, bg: '#f0fdf4' }
                 ].map((stat, i) => (
-                    <div key={i} style={{ background: 'white', padding: '1.5rem', borderRadius: '16px', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: '1rem', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
-                        <div style={{ padding: '12px', background: stat.bg, borderRadius: '12px' }}>{stat.icon}</div>
+                    <div key={i} className="dashboard-card" style={{ background: 'white', padding: '1.5rem', borderRadius: '24px', border: '1px solid #e2e8f0', display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
+                        <div style={{ width: '56px', height: '56px', background: stat.bg, borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{stat.icon}</div>
                         <div>
-                            <div style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600 }}>{stat.label}</div>
-                            <div style={{ fontSize: '1.5rem', fontWeight: 800, color: '#0f172a' }}>{stat.value}</div>
+                            <div style={{ fontSize: '0.85rem', color: '#64748b', fontWeight: 600, marginBottom: '2px' }}>{stat.label}</div>
+                            <div style={{ fontSize: '1.75rem', fontWeight: 900, color: '#0f172a', lineHeight: 1 }}>{stat.value}</div>
                         </div>
                     </div>
                 ))}
@@ -240,23 +316,29 @@ const CivilEngineerDashboard = () => {
                         action="View All Projects"
                     >
                         {projects.length === 0 && !loading ? (
-                            <div style={{ textAlign: 'center', padding: '2rem', color: '#9ca3af' }}>No active projects.</div>
+                            <div style={{ textAlign: 'center', padding: '3rem', color: '#9ca3af', background: '#f8fafc', borderRadius: '16px' }}>
+                                <Blueprint size={40} weight="duotone" />
+                                <p style={{ marginTop: '1rem', fontWeight: 600 }}>No active projects assigned.</p>
+                            </div>
                         ) : (
-                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
                                 {projects.slice(0, 4).map(p => (
-                                    <div key={p._id} style={{ padding: '15px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
-                                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
-                                            <span style={{ fontWeight: 700, color: '#1e293b' }}>{p.name}</span>
+                                    <div key={p._id} style={{ padding: '1.25rem', background: '#f8fafc', borderRadius: '18px', border: '1px solid #e2e8f0', transition: 'all 0.2s' }} className="project-sub-card">
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
+                                            <div style={{ fontWeight: 800, color: '#0f172a', fontSize: '1rem' }}>{p.name}</div>
                                             <StatusBadge status={p.status || 'Active'} />
                                         </div>
-                                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                                            <div style={{ flex: 1, height: '6px', background: '#e2e8f0', borderRadius: '3px', overflow: 'hidden' }}>
-                                                <div style={{ width: '65%', height: '100%', background: 'var(--pivot-blue)' }}></div>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '1rem' }}>
+                                            <div style={{ flex: 1, height: '8px', background: '#e2e8f0', borderRadius: '4px', overflow: 'hidden' }}>
+                                                <div style={{ width: '65%', height: '100%', background: '#2563eb', borderRadius: '4px' }}></div>
                                             </div>
-                                            <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>65%</span>
+                                            <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#0f172a' }}>65%</span>
                                         </div>
-                                        <div style={{ fontSize: '0.75rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                            <HardHat size={14} weight="bold" /> Site Engineer: {p.engineer || 'Assigning...'}
+                                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <div style={{ fontSize: '0.75rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px', fontWeight: 600 }}>
+                                                <HardHat size={16} weight="bold" color="#2563eb" /> {p.engineer || 'Er. Rajesh Kumar'}
+                                            </div>
+                                            <button style={{ border: 'none', background: 'transparent', color: '#2563eb', fontSize: '0.75rem', fontWeight: 800, cursor: 'pointer' }}>Details →</button>
                                         </div>
                                     </div>
                                 ))}
@@ -270,6 +352,7 @@ const CivilEngineerDashboard = () => {
                     title="Drawing Reviews"
                     icon={<FilePdf size={24} color="#dc2626" weight="fill" />}
                     action="Upload New"
+                    onAction={() => setShowUploadDrawingModal(true)}
                 >
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                         {drawings.map(d => (
@@ -292,20 +375,54 @@ const CivilEngineerDashboard = () => {
                     title="BOQ & Material Specs"
                     icon={<Package size={24} color="#059669" weight="fill" />}
                     action="Full BOQ"
+                    onAction={() => setShowBOQModal(true)}
                 >
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-                        {boqItems.map(item => (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                        {boqItems.slice(0, 3).map(item => (
                             <div key={item.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px', background: '#f0fdf4', borderRadius: '10px', border: '1px solid #dcfce7' }}>
                                 <div>
-                                    <div style={{ fontWeight: 600, color: '#065f46' }}>{item.item}</div>
-                                    <div style={{ fontSize: '0.75rem', color: '#059669' }}>{item.quantity} • Target: {item.budget}</div>
+                                    <div style={{ fontWeight: 600, color: '#065f46', fontSize: '0.88rem' }}>{item.item}</div>
+                                    <div style={{ fontSize: '0.75rem', color: '#059669' }}>{item.quantity} {item.unit} • {item.budget}</div>
                                 </div>
-                                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: '#059669' }}>{item.status}</span>
+                                <span style={{ fontSize: '0.72rem', fontWeight: 700, padding: '3px 8px', borderRadius: '8px', background: item.status === 'On Track' ? '#dcfce7' : '#fee2e2', color: item.status === 'On Track' ? '#15803d' : '#dc2626' }}>{item.status}</span>
                             </div>
                         ))}
-                        <button style={{ width: '100%', marginTop: 'auto', padding: '10px', background: 'white', border: '1px dashed #059669', color: '#059669', borderRadius: '8px', fontWeight: 600, cursor: 'pointer' }}>
-                            + Add Material Spec
-                        </button>
+
+                        {/* Inline Add Material Spec */}
+                        {showAddMaterial ? (
+                            <div style={{ padding: '12px', background: '#f0fdf4', borderRadius: '10px', border: '2px dashed #86efac', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                <input autoFocus type="text" placeholder="Material name *" value={newMaterial.item}
+                                    onChange={e => setNewMaterial(p => ({ ...p, item: e.target.value }))}
+                                    style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #d1fae5', fontSize: '0.83rem', outline: 'none', width: '100%', boxSizing: 'border-box' }} />
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '6px' }}>
+                                    <input type="text" placeholder="Qty (e.g. 50)" value={newMaterial.quantity}
+                                        onChange={e => setNewMaterial(p => ({ ...p, quantity: e.target.value }))}
+                                        style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #d1fae5', fontSize: '0.83rem', outline: 'none', width: '100%', boxSizing: 'border-box' }} />
+                                    <select value={newMaterial.unit} onChange={e => setNewMaterial(p => ({ ...p, unit: e.target.value }))}
+                                        style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #d1fae5', fontSize: '0.83rem', outline: 'none', background: 'white' }}>
+                                        {['Bags', 'Tons', 'Kgs', 'Nos', 'Cu.Ft', 'Ltrs', 'Sq.Ft', 'Rmt'].map(u => <option key={u}>{u}</option>)}
+                                    </select>
+                                    <input type="text" placeholder="Budget ($)" value={newMaterial.budget}
+                                        onChange={e => setNewMaterial(p => ({ ...p, budget: e.target.value }))}
+                                        style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #d1fae5', fontSize: '0.83rem', outline: 'none', width: '100%', boxSizing: 'border-box' }} />
+                                </div>
+                                <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                                    <button onClick={() => { setShowAddMaterial(false); setNewMaterial({ item: '', quantity: '', unit: 'Kgs', budget: '' }); }}
+                                        style={{ padding: '6px 14px', borderRadius: '8px', background: '#f1f5f9', border: 'none', fontWeight: 600, cursor: 'pointer', fontSize: '0.8rem', color: '#475569' }}>Cancel</button>
+                                    <button onClick={() => {
+                                        if (!newMaterial.item.trim()) return;
+                                        setBoqItems(prev => [...prev, { id: Date.now(), item: newMaterial.item, quantity: newMaterial.quantity, unit: newMaterial.unit, budget: newMaterial.budget || '—', status: 'Pending', category: 'Other', unitRate: '', vendor: '' }]);
+                                        setNewMaterial({ item: '', quantity: '', unit: 'Kgs', budget: '' });
+                                        setShowAddMaterial(false);
+                                    }} style={{ padding: '6px 14px', borderRadius: '8px', background: '#059669', color: 'white', border: 'none', fontWeight: 700, cursor: 'pointer', fontSize: '0.8rem' }}>Add</button>
+                                </div>
+                            </div>
+                        ) : (
+                            <button onClick={() => setShowAddMaterial(true)}
+                                style={{ width: '100%', marginTop: 'auto', padding: '10px', background: 'white', border: '1px dashed #059669', color: '#059669', borderRadius: '8px', fontWeight: 600, cursor: 'pointer' }}>
+                                + Add Material Spec
+                            </button>
+                        )}
                     </div>
                 </FeatureCard>
 
@@ -313,7 +430,11 @@ const CivilEngineerDashboard = () => {
                 <FeatureCard
                     title="Structural Notes & Instructions"
                     icon={<Note size={24} color="#d97706" weight="fill" />}
-                    action="Add Note"
+                    action={showAddNote ? '✕ Cancel' : '+ Add Note'}
+                    onAction={() => {
+                        setShowAddNote(prev => !prev);
+                        setNewNote({ title: '', date: '', urgency: 'Medium' });
+                    }}
                 >
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                         {structuralNotes.map(note => (
@@ -325,6 +446,58 @@ const CivilEngineerDashboard = () => {
                                 <p style={{ fontSize: '0.8rem', color: '#b45309', margin: 0 }}>Review required by {note.date}</p>
                             </div>
                         ))}
+
+                        {/* Inline Add Note Form */}
+                        {showAddNote && (
+                            <div style={{ padding: '14px', background: '#fefce8', borderRadius: '12px', border: '2px dashed #fcd34d', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                                <input
+                                    autoFocus
+                                    type="text"
+                                    placeholder="Note title / description..."
+                                    value={newNote.title}
+                                    onChange={e => setNewNote(p => ({ ...p, title: e.target.value }))}
+                                    style={{ padding: '9px 12px', borderRadius: '9px', border: '1px solid #fcd34d', fontSize: '0.85rem', outline: 'none', width: '100%', boxSizing: 'border-box', background: 'white' }}
+                                />
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#92400e', marginBottom: '4px' }}>Review Date</label>
+                                        <input
+                                            type="date"
+                                            value={newNote.date}
+                                            onChange={e => setNewNote(p => ({ ...p, date: e.target.value }))}
+                                            style={{ width: '100%', padding: '8px 10px', borderRadius: '9px', border: '1px solid #fcd34d', fontSize: '0.82rem', outline: 'none', boxSizing: 'border-box' }}
+                                        />
+                                    </div>
+                                    <div>
+                                        <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 700, color: '#92400e', marginBottom: '4px' }}>Urgency</label>
+                                        <select
+                                            value={newNote.urgency}
+                                            onChange={e => setNewNote(p => ({ ...p, urgency: e.target.value }))}
+                                            style={{ width: '100%', padding: '8px 10px', borderRadius: '9px', border: '1px solid #fcd34d', fontSize: '0.82rem', outline: 'none', background: 'white' }}
+                                        >
+                                            <option value="High">🔴 High</option>
+                                            <option value="Medium">🟠 Medium</option>
+                                            <option value="Low">🟢 Low</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <button
+                                    onClick={() => {
+                                        if (!newNote.title.trim()) return;
+                                        setStructuralNotes(prev => [
+                                            ...prev,
+                                            { id: Date.now(), title: newNote.title.trim(), date: newNote.date || 'TBD', urgency: newNote.urgency }
+                                        ]);
+                                        setNewNote({ title: '', date: '', urgency: 'Medium' });
+                                        setShowAddNote(false);
+                                    }}
+                                    style={{ padding: '9px', borderRadius: '9px', background: '#d97706', color: 'white', border: 'none', fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem' }}
+                                >
+                                    Save Note
+                                </button>
+                            </div>
+                        )}
+
                         <div style={{ padding: '12px', background: '#eff6ff', borderRadius: '10px', border: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', gap: '10px' }}>
                             <Megaphone size={20} color="#2563eb" />
                             <div>
@@ -341,6 +514,7 @@ const CivilEngineerDashboard = () => {
                         title="Change Requests & Quality"
                         icon={<GitDiff size={24} color="#7c3aed" weight="fill" />}
                         action="Checklist"
+                        onAction={() => setShowChecklistModal(true)}
                     >
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -351,7 +525,12 @@ const CivilEngineerDashboard = () => {
                                     <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>Curing Checklist - Block A</div>
                                     <div style={{ fontSize: '0.7rem', color: '#64748b' }}>Submitted today</div>
                                 </div>
-                                <button style={{ padding: '4px 8px', fontSize: '0.7rem', background: '#7c3aed', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer' }}>Review</button>
+                                <button
+                                    onClick={() => setReviewItem({ title: 'Curing Checklist - Block A', category: 'Curing', submittedBy: 'Site Engineer', submittedOn: '2026-02-20' })}
+                                    style={{ padding: '4px 10px', fontSize: '0.72rem', background: '#7c3aed', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 700 }}
+                                >
+                                    Review
+                                </button>
                             </div>
                         </div>
                     </FeatureCard>
@@ -360,6 +539,7 @@ const CivilEngineerDashboard = () => {
                         title="Hazards Needing Tech. Resolution"
                         icon={<WarningCircle size={24} color="#dc2626" weight="fill" />}
                         action="View All"
+                        onAction={() => setShowHazardsModal(true)}
                     >
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                             {incidents.filter(i => i.status !== 'Closed').length === 0 ? (
@@ -414,41 +594,41 @@ const CivilEngineerDashboard = () => {
                                     </thead>
                                     <tbody>
                                         {requests.map((req, i) => (
-                                            <tr key={req._id} style={{ borderBottom: '1px solid #f1f5f9', background: i % 2 === 0 ? 'white' : '#fafafa' }}>
-                                                <td style={{ padding: '12px 16px', fontWeight: 700, color: '#2563eb', whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
-                                                    {req.requestId || '—'}
+                                            <tr key={req._id} className="request-row" style={{ borderBottom: '1px solid #f1f5f9', background: i % 2 === 0 ? 'white' : '#fafafa', transition: 'all 0.2s' }}>
+                                                <td style={{ padding: '16px', fontWeight: 800, color: '#2563eb', whiteSpace: 'nowrap', fontFamily: 'monospace', fontSize: '0.8rem' }}>
+                                                    #{req.requestId?.slice(-6) || '—'}
                                                 </td>
-                                                <td style={{ padding: '12px 16px', maxWidth: '220px' }}>
-                                                    <div style={{ fontWeight: 700, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{req.title}</div>
-                                                    {req.projectName && <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '2px' }}>{req.projectName}</div>}
+                                                <td style={{ padding: '16px', maxWidth: '280px' }}>
+                                                    <div style={{ fontWeight: 800, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{req.title}</div>
+                                                    {req.projectName && <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '4px', fontWeight: 600 }}>{req.projectName}</div>}
                                                 </td>
-                                                <td style={{ padding: '12px 16px', color: '#475569', whiteSpace: 'nowrap' }}>{req.issueType || '—'}</td>
-                                                <td style={{ padding: '12px 16px', color: '#475569', whiteSpace: 'nowrap' }}>{req.assignTo || '—'}</td>
-                                                <td style={{ padding: '12px 16px' }}>
+                                                <td style={{ padding: '16px', color: '#475569', fontWeight: 600 }}>{req.issueType || '—'}</td>
+                                                <td style={{ padding: '16px', color: '#475569', fontWeight: 600 }}>{req.assignTo || '—'}</td>
+                                                <td style={{ padding: '16px' }}>
                                                     <span style={{
-                                                        padding: '3px 10px', borderRadius: '20px', fontWeight: 700, fontSize: '0.75rem',
+                                                        padding: '4px 12px', borderRadius: '20px', fontWeight: 800, fontSize: '0.72rem',
                                                         background: req.priority === 'Critical' ? '#fef2f2' : req.priority === 'High' ? '#fff7ed' : '#f0fdf4',
-                                                        color: req.priority === 'Critical' ? '#dc2626' : req.priority === 'High' ? '#ea580c' : '#16a34a'
+                                                        color: req.priority === 'Critical' ? '#dc2626' : req.priority === 'High' ? '#ea580c' : '#16a34a',
+                                                        border: `1px solid ${req.priority === 'Critical' ? '#fee2e2' : req.priority === 'High' ? '#ffedd5' : '#dcfce7'}`
                                                     }}>{req.priority}</span>
                                                 </td>
-                                                <td style={{ padding: '12px 16px', color: '#64748b', whiteSpace: 'nowrap' }}>
-                                                    {req.expectedTimeline ? new Date(req.expectedTimeline).toLocaleDateString() : '—'}
+                                                <td style={{ padding: '16px', color: '#64748b', fontWeight: 600 }}>
+                                                    {req.expectedTimeline ? new Date(req.expectedTimeline).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}
                                                 </td>
-                                                <td style={{ padding: '12px 16px' }}>
+                                                <td style={{ padding: '16px' }}>
                                                     <StatusBadge status={req.status} />
                                                 </td>
-                                                <td style={{ padding: '12px 16px' }}>
+                                                <td style={{ padding: '16px' }}>
                                                     {req.approvalHistory && req.approvalHistory.length > 0 ? (
                                                         <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                                                            {req.approvalHistory.slice(-2).map((h, idx) => (
-                                                                <div key={idx} style={{ fontSize: '0.72rem', color: '#64748b', display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                                                    <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#2563eb', flexShrink: 0 }}></span>
-                                                                    <span>{h.status}</span>
-                                                                    <span style={{ color: '#94a3b8' }}>by {h.actor}</span>
+                                                            {req.approvalHistory.slice(-1).map((h, idx) => (
+                                                                <div key={idx} style={{ fontSize: '0.72rem', color: '#64748b', display: 'flex', gap: '6px', alignItems: 'center', fontWeight: 600 }}>
+                                                                    <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#2563eb' }}></div>
+                                                                    <span>{h.status} by {h.actor}</span>
                                                                 </div>
                                                             ))}
                                                         </div>
-                                                    ) : <span style={{ color: '#94a3b8', fontSize: '0.8rem' }}>—</span>}
+                                                    ) : <span style={{ color: '#cbd5e1', fontSize: '0.8rem' }}>No history</span>}
                                                 </td>
                                             </tr>
                                         ))}
@@ -456,6 +636,62 @@ const CivilEngineerDashboard = () => {
                                 </table>
                             </div>
                         )}
+                    </div>
+                </div>
+
+                {/* 11. Activity Intensity Heatmap */}
+                <div style={{ gridColumn: 'span 3' }}>
+                    <div style={{ background: 'white', borderRadius: '20px', border: '1px solid #e2e8f0', padding: '1.5rem', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.05)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
+                            <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 800, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                <Lightning size={22} color="#fbbf24" weight="fill" />
+                                Site Activity Intensity (Heatmap)
+                            </h3>
+                            <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <span style={{ width: '10px', height: '10px', background: '#f1f5f9', borderRadius: '2px' }}></span>
+                                    <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>Idle</span>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <span style={{ width: '10px', height: '10px', background: '#2563eb', borderRadius: '2px' }}></span>
+                                    <span style={{ fontSize: '0.7rem', fontWeight: 700, color: '#64748b' }}>Active</span>
+                                </div>
+                                <select style={{ padding: '4px 10px', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '0.75rem', fontWeight: 700 }}>
+                                    <option>Last 14 Days</option>
+                                    <option>Phase: Foundation</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(14, 1fr)', gap: '10px' }}>
+                            {Array.from({ length: 14 }).map((_, i) => (
+                                <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: '6px', alignItems: 'center' }}>
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', width: '100%' }}>
+                                        {Array.from({ length: 5 }).map((_, j) => {
+                                            const active = Math.random() > 0.4;
+                                            const intensity = Math.random();
+                                            return (
+                                                <div
+                                                    key={j}
+                                                    style={{
+                                                        height: '24px',
+                                                        borderRadius: '4px',
+                                                        background: active ? `rgba(37, 99, 235, ${0.4 + intensity * 0.6})` : '#f1f5f9',
+                                                        border: active ? '1px solid rgba(255,255,255,0.2)' : 'none',
+                                                        cursor: 'pointer'
+                                                    }}
+                                                    title={`Activity Block ${j + 1}, Day ${i + 1}`}
+                                                ></div>
+                                            );
+                                        })}
+                                    </div>
+                                    <span style={{ fontSize: '0.65rem', fontWeight: 600, color: '#94a3b8', textAlign: 'center' }}>D{14 - i}</span>
+                                </div>
+                            ))}
+                        </div>
+                        <div style={{ marginTop: '1rem', fontSize: '0.75rem', color: '#64748b', textAlign: 'center', fontStyle: 'italic' }}>
+                            Visualizing workforce and equipment engagement across Block A to Block E.
+                        </div>
                     </div>
                 </div>
 
@@ -472,10 +708,16 @@ const CivilEngineerDashboard = () => {
                             </p>
                         </div>
                         <div style={{ display: 'flex', gap: '1rem' }}>
-                            <button style={{ padding: '10px 20px', borderRadius: '10px', background: 'rgba(255,255,255,0.1)', color: 'white', border: 'none', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <button
+                                onClick={() => setShowAnalysisModal(true)}
+                                style={{ padding: '10px 20px', borderRadius: '10px', background: 'rgba(255,255,255,0.1)', color: 'white', border: 'none', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+                            >
                                 View Analytics <ChartBar size={18} />
                             </button>
-                            <button style={{ padding: '10px 20px', borderRadius: '10px', background: 'var(--pivot-blue)', color: 'white', border: 'none', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <button
+                                onClick={() => setShowGenerateReportModal(true)}
+                                style={{ padding: '10px 20px', borderRadius: '10px', background: 'var(--pivot-blue)', color: 'white', border: 'none', fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}
+                            >
                                 Generate Report <CaretRight size={18} weight="bold" />
                             </button>
                         </div>
@@ -506,8 +748,16 @@ const CivilEngineerDashboard = () => {
                     transition: all 0.3s ease;
                 }
                 .dashboard-card:hover {
-                    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
-                    transform: translateY(-2px);
+                    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.08), 0 10px 10px -5px rgba(0, 0, 0, 0.03);
+                    transform: translateY(-4px);
+                }
+                .project-sub-card:hover {
+                    background: white !important;
+                    border-color: #2563eb !important;
+                    box-shadow: 0 10px 15px -3px rgba(37, 99, 235, 0.1);
+                }
+                .request-row:hover {
+                    background: #f0f7ff !important;
                 }
             `}</style>
             {showRaiseRequestModal && (
@@ -522,6 +772,43 @@ const CivilEngineerDashboard = () => {
                     onClose={() => setShowUploadDrawingModal(false)}
                     projects={projects}
                     onSuccess={() => fetchData()}
+                />
+            )}
+            {showChecklistModal && (
+                <QualityChecklistModal
+                    onClose={() => setShowChecklistModal(false)}
+                />
+            )}
+            {reviewItem && (
+                <ChangeRequestReviewModal
+                    item={reviewItem}
+                    onClose={() => setReviewItem(null)}
+                />
+            )}
+            {showBOQModal && (
+                <BOQModal
+                    onClose={() => setShowBOQModal(false)}
+                    initialItems={boqItems}
+                    onSave={(updatedItems) => { setBoqItems(updatedItems); setShowBOQModal(false); }}
+                />
+            )}
+            {showHazardsModal && (
+                <HazardListModal
+                    hazards={incidents.filter(i => i.status !== 'Closed')}
+                    onClose={() => setShowHazardsModal(false)}
+                    onResolve={handleResolveHazard}
+                />
+            )}
+            {showAnalysisModal && (
+                <ViewAnalysisModal
+                    onClose={() => setShowAnalysisModal(false)}
+                    projects={projects}
+                />
+            )}
+            {showGenerateReportModal && (
+                <GenerateReportModal
+                    onClose={() => setShowGenerateReportModal(false)}
+                    projects={projects}
                 />
             )}
         </div>

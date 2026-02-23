@@ -11,7 +11,7 @@ const milestoneSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['Completed', 'Upcoming', 'Delayed'],
+        enum: ['Completed', 'Upcoming', 'Delayed', 'In Progress'],
         default: 'Upcoming',
     },
     description: {

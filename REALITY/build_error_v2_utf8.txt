@@ -1,0 +1,104 @@
+﻿
+> frontend@0.0.0 build
+> vite build
+
+[36mvite v7.3.1 [32mbuilding client environment for production...[36m[39m
+transforming...
+[32mΓ£ô[39m 6808 modules transformed.
+node.exe : [31mΓ£ù[39m 
+Build failed in 17.30s
+At line:1 char:1
++ & "C:\Program 
+Files\nodejs/node.exe" 
+"C:\Program 
+Files\nodejs/node_mo ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~
+    + CategoryInfo          
+    : NotSpecified: ([31m  
+  Γ£ù[39m Build failed i   
+ n 17.30s:String) [], Re    
+moteException
+    + FullyQualifiedErrorId 
+    : NativeCommandError
+ 
+[31merror during build:
+[31msrc/pages/Signup.jsx 
+(3:88): "LockKeyhole" is 
+not exported by "node_module
+s/@phosphor-icons/react/dist
+/index.es.js", imported by 
+"src/pages/Signup.jsx".[31m
+file: [36mD:/REALITY OS/REA
+LITY/src/pages/Signup.jsx:3:
+88[31m
+[33m
+1: import React, { 
+useState, useEffect } from 
+'react';
+2: import { useNavigate } 
+from 'react-router-dom';
+3: import { User, Envelope, 
+Lock as LockIcon, 
+ArrowRight, Warning, 
+CheckCircle, Briefcase, 
+LockKeyhole } from 
+'@phosphor...
+                            
+                            
+                            
+       ^
+4: import { authService } 
+from '../services/api';
+5: import axios from 
+'axios';
+[31m
+    at getRollupError (file:
+///D:/REALITY%20OS/REALITY/n
+ode_modules/rollup/dist/es/s
+hared/parseAst.js:402:41)
+    at error (file:///D:/REA
+LITY%20OS/REALITY/node_modul
+es/rollup/dist/es/shared/par
+seAst.js:398:42)
+    at Module.error (file://
+/D:/REALITY%20OS/REALITY/nod
+e_modules/rollup/dist/es/sha
+red/node-entry.js:17040:16)
+    at Module.traceVariable 
+(file:///D:/REALITY%20OS/REA
+LITY/node_modules/rollup/dis
+t/es/shared/node-entry.js:17
+452:29)
+    at 
+ModuleScope.findVariable (fi
+le:///D:/REALITY%20OS/REALIT
+Y/node_modules/rollup/dist/e
+s/shared/node-entry.js:15070
+:39)
+    at ReturnValueScope.find
+Variable (file:///D:/REALITY
+%20OS/REALITY/node_modules/r
+ollup/dist/es/shared/node-en
+try.js:5673:38)
+    at FunctionBodyScope.fin
+dVariable (file:///D:/REALIT
+Y%20OS/REALITY/node_modules/
+rollup/dist/es/shared/node-e
+ntry.js:5673:38)
+    at Identifier.bind (file
+:///D:/REALITY%20OS/REALITY/
+node_modules/rollup/dist/es/
+shared/node-entry.js:5447:40
+)
+    at CallExpression.bind (
+file:///D:/REALITY%20OS/REAL
+ITY/node_modules/rollup/dist
+/es/shared/node-entry.js:282
+5:28)
+    at CallExpression.bind (
+file:///D:/REALITY%20OS/REAL
+ITY/node_modules/rollup/dist
+/es/shared/node-entry.js:121
+79:15)[39m

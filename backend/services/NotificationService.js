@@ -67,6 +67,26 @@ class NotificationService {
         }
     }
 
+    async broadcastNotification(data) {
+        try {
+            const users = await User.find({ status: 'Active' });
+            for (const user of users) {
+                const notificationPayload = {
+                    title: data.title || "System Announcement",
+                    message: data.message,
+                    priority: data.priority || 'medium',
+                    metadata: data.metadata || {}
+                };
+                await this._dispatchInApp(user, 'system', notificationPayload, { inApp: true });
+                if (data.email) {
+                    await this._dispatchEmail(user, 'system', notificationPayload, { email: true });
+                }
+            }
+        } catch (err) {
+            console.error('❌ Broadcast Notification Error:', err);
+        }
+    }
+
     async _dispatchInApp(user, eventType, payload, pref) {
         if (pref && !pref.inApp) return null;
         const notification = new Notification({

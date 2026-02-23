@@ -42,10 +42,41 @@ const TransactionHistoryModal = ({ isOpen, onClose, transactions = [], expenses 
 
     const handleExport = (format) => {
         setExporting(true);
-        setTimeout(() => {
-            setExporting(false);
-            alert(`Financial Report exported successfully as ${format}`);
-        }, 1500);
+
+        try {
+            if (format === 'Excel' || format === 'CSV') {
+                const headers = ['Date', 'Transaction ID', 'Description', 'Type', 'Vendor/Client', 'Method', 'Amount', 'Status'];
+                const rows = filteredTransactions.map(t => [
+                    t.formattedDate,
+                    t.transactionId,
+                    t.description,
+                    t.type,
+                    t.vendor,
+                    t.mode,
+                    t.amount.replace(/[^0-9.]/g, ''),
+                    t.status
+                ]);
+
+                let csvContent = "data:text/csv;charset=utf-8,"
+                    + headers.join(",") + "\n"
+                    + rows.map(e => e.join(",")).join("\n");
+
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", `transaction_history_${new Date().toLocaleDateString()}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            } else if (format === 'PDF') {
+                window.print();
+            }
+        } catch (error) {
+            console.error('Export failed:', error);
+            alert('Export failed. Please try again.');
+        } finally {
+            setTimeout(() => setExporting(false), 1000);
+        }
     };
 
     // --- Mock Data Enhancement ---
@@ -234,12 +265,14 @@ const TransactionHistoryModal = ({ isOpen, onClose, transactions = [], expenses 
                     )}
                 </div>
 
-                {/* Overlays */}
+                {/* Modals & Overlays */}
                 {selectedTransaction && (
-                    <div style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.95)', backdropFilter: 'blur(5px)', zIndex: 20, display: 'flex', flexDirection: 'column', animation: 'fadeIn 0.2s' }}>
+                    <div className="no-print" style={{ position: 'absolute', inset: 0, background: 'rgba(255,255,255,0.95)', backdropFilter: 'blur(5px)', zIndex: 20, display: 'flex', flexDirection: 'column', animation: 'fadeIn 0.2s' }}>
                         <div style={{ padding: '24px 32px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'white' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-                                <button onClick={() => setSelectedTransaction(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px' }}><ArrowUpRight size={20} style={{ transform: 'rotate(225deg)' }} /> Back</button>
+                                <button onClick={() => setSelectedTransaction(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                    <ArrowUpRight size={20} style={{ transform: 'rotate(225deg)' }} /> Back
+                                </button>
                                 <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 800, color: '#0f172a' }}>Transaction Details</h3>
                             </div>
                         </div>
@@ -251,7 +284,6 @@ const TransactionHistoryModal = ({ isOpen, onClose, transactions = [], expenses 
                                     {getStatusColor(selectedTransaction.status).icon} {selectedTransaction.status}
                                 </div>
                             </div>
-
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '32px', marginBottom: '32px' }}>
                                 <DetailGroup label="Transaction Info">
                                     <DetailRow label="Transaction ID" value={selectedTransaction.transactionId} copy />
@@ -266,52 +298,91 @@ const TransactionHistoryModal = ({ isOpen, onClose, transactions = [], expenses 
                                     <DetailRow label="Approved By" value={selectedTransaction.approvedBy} />
                                 </DetailGroup>
                             </div>
-
-                            <div style={{ background: '#f8fafc', borderRadius: '16px', padding: '24px', border: '1px solid #e2e8f0', marginBottom: '32px' }}>
-                                <h4 style={{ fontSize: '0.9rem', fontWeight: 800, color: '#475569', margin: '0 0 16px 0', textTransform: 'uppercase' }}>Payment Breakdown</h4>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem', color: '#334155' }}>
-                                        <span>Base Amount</span>
-                                        <span style={{ fontWeight: 600 }}>${(parseAmount(selectedTransaction.amount) - selectedTransaction.tax + selectedTransaction.deductions).toFixed(2)}</span>
-                                    </div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem', color: '#334155' }}>
-                                        <span>Tax (GST/VAT 18%)</span>
-                                        <span style={{ fontWeight: 600 }}>${selectedTransaction.tax.toFixed(2)}</span>
-                                    </div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.95rem', color: '#ef4444' }}>
-                                        <span>Deductions / Retention (5%)</span>
-                                        <span style={{ fontWeight: 600 }}>-${selectedTransaction.deductions.toFixed(2)}</span>
-                                    </div>
-                                    <div style={{ height: '1px', background: '#cbd5e1', margin: '8px 0' }}></div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '1.1rem', color: '#0f172a', fontWeight: 800 }}>
-                                        <span>Total Paid</span>
-                                        <span>{selectedTransaction.amount}</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            {/* Audit Log */}
-                            <div style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '24px' }}>
-                                <h4 style={{ fontSize: '0.9rem', fontWeight: 800, color: '#475569', margin: '0 0 16px 0', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                    <ClockCounterClockwise size={18} /> Audit Trail
-                                </h4>
-                                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                                    {selectedTransaction.auditLog.map((log, idx) => (
-                                        <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '0.9rem' }}>
-                                            <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#cbd5e1' }}></div>
-                                            <div style={{ fontWeight: 600, color: '#0f172a', minWidth: '80px' }}>{log.action}</div>
-                                            <div style={{ color: '#64748b' }}>by <span style={{ color: '#334155', fontWeight: 500 }}>{log.user}</span></div>
-                                            <div style={{ marginLeft: 'auto', color: '#94a3b8', fontSize: '0.85rem' }}>{log.date}</div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
                         </div>
                     </div>
                 )}
+
+                {/* --- PRINT ONLY CONTENT --- */}
+                <div className="print-only" style={{ display: 'none' }}>
+                    {/* PAGE 1: TRANSACTION HISTORY */}
+                    <div style={{ breakAfter: 'page', padding: '40px' }}>
+                        <div style={{ textAlign: 'center', marginBottom: '40px' }}>
+                            <h1 style={{ color: '#0047AB', fontSize: '28px', margin: '0' }}>Transaction History Report</h1>
+                            <p style={{ color: '#64748b' }}>Generated on {new Date().toLocaleDateString()}</p>
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '20px', marginBottom: '32px' }}>
+                            <div style={{ border: '1px solid #e2e8f0', padding: '15px', borderRadius: '10px' }}>
+                                <div style={{ fontSize: '12px', color: '#64748b' }}>TOTAL INFLOW</div>
+                                <div style={{ fontSize: '18px', fontWeight: 'bold' }}>${totalInflow.toLocaleString()}</div>
+                            </div>
+                            <div style={{ border: '1px solid #e2e8f0', padding: '15px', borderRadius: '10px' }}>
+                                <div style={{ fontSize: '12px', color: '#64748b' }}>TOTAL OUTFLOW</div>
+                                <div style={{ fontSize: '18px', fontWeight: 'bold' }}>${totalOutflow.toLocaleString()}</div>
+                            </div>
+                        </div>
+                        <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                            <thead style={{ background: '#f8fafc' }}>
+                                <tr>
+                                    <th style={{ padding: '12px', textAlign: 'left', borderBottom: '2px solid #e2e8f0' }}>Date</th>
+                                    <th style={{ padding: '12px', textAlign: 'left', borderBottom: '2px solid #e2e8f0' }}>Description</th>
+                                    <th style={{ padding: '12px', textAlign: 'left', borderBottom: '2px solid #e2e8f0' }}>Vendor</th>
+                                    <th style={{ padding: '12px', textAlign: 'right', borderBottom: '2px solid #e2e8f0' }}>Amount</th>
+                                    <th style={{ padding: '12px', textAlign: 'center', borderBottom: '2px solid #e2e8f0' }}>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {allTransactions.map((t, idx) => (
+                                    <tr key={idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                        <td style={{ padding: '12px' }}>{t.formattedDate}</td>
+                                        <td style={{ padding: '12px' }}>{t.description}</td>
+                                        <td style={{ padding: '12px' }}>{t.vendor}</td>
+                                        <td style={{ padding: '12px', textAlign: 'right', fontWeight: 'bold' }}>{t.amount}</td>
+                                        <td style={{ padding: '12px', textAlign: 'center' }}>{t.status}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {/* PAGE 2: SCHEDULED & RECURRING */}
+                    <div style={{ padding: '40px' }}>
+                        <div style={{ textAlign: 'center', marginBottom: '40px' }}>
+                            <h1 style={{ color: '#0047AB', fontSize: '28px', margin: '0' }}>Scheduled & Recurring Payments</h1>
+                            <p style={{ color: '#64748b' }}>Future Obligations</p>
+                        </div>
+                        <div style={{ display: 'grid', gap: '20px' }}>
+                            {scheduledPayments.map(p => (
+                                <div key={p.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '20px', background: '#f8fafc', borderRadius: '16px', border: '1px solid #e2e8f0' }}>
+                                    <div>
+                                        <div style={{ fontWeight: 'bold', fontSize: '16px' }}>{p.description}</div>
+                                        <div style={{ fontSize: '14px', color: '#64748b' }}>Due: {new Date(p.dueDate).toLocaleDateString()}</div>
+                                    </div>
+                                    <div style={{ fontSize: '20px', fontWeight: 'bold' }}>{p.amount}</div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <style>{`
+                @media screen {
+                    .no-print { display: block !important; }
+                    .print-only { display: none !important; }
+                }
+                @media print {
+                    body * { visibility: hidden; }
+                    .print-only, .print-only * { visibility: visible; }
+                    .print-only { 
+                        display: block !important; 
+                        position: absolute; 
+                        left: 0; 
+                        top: 0; 
+                        width: 100%;
+                    }
+                    .no-print { display: none !important; }
+                    @page { margin: 1cm; size: auto; }
+                }
                 @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
             `}</style>
         </div>

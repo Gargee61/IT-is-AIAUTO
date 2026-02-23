@@ -1,17 +1,35 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Envelope, Lock, ArrowRight, Warning, CheckCircle, Briefcase } from '@phosphor-icons/react';
+import { User, Envelope, Lock as LockIcon, ArrowRight, Warning, CheckCircle, Briefcase } from '@phosphor-icons/react';
 import { authService } from '../services/api';
+import axios from 'axios';
+import { API_BASE_URL } from '../config/api';
 
 const Signup = () => {
     const navigate = useNavigate();
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [role, setRole] = useState('Client');
-    const [password, setPassword] = useState(''); // Backend doesn't seem to use password yet but good for UI
+    const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
+    const [registrationEnabled, setRegistrationEnabled] = useState(true);
+    const [checkingSettings, setCheckingSettings] = useState(true);
+
+    useEffect(() => {
+        const checkSettings = async () => {
+            try {
+                const res = await axios.get(`${API_BASE_URL}/settings`);
+                setRegistrationEnabled(res.data.publicRegistration);
+            } catch (err) {
+                console.warn("Failed to check registration settings, defaulting to enabled.");
+            } finally {
+                setCheckingSettings(false);
+            }
+        };
+        checkSettings();
+    }, []);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -23,7 +41,7 @@ const Signup = () => {
             setSuccess(true);
             setTimeout(() => {
                 navigate('/login');
-            }, 2000);
+            }, 4000);
         } catch (err) {
             console.error("Signup Error:", err);
             setError(err.response?.data?.message || 'Failed to create account. Please try again.');
@@ -83,15 +101,50 @@ const Signup = () => {
 
                 {success && (
                     <div style={{
-                        width: '100%', padding: '12px', background: '#f0fff4', border: '1px solid #9ae6b4',
-                        borderRadius: '8px', color: '#276749', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '8px'
+                        width: '100%', padding: '1.5rem', background: '#f0fdf4', border: '1px solid #dcfce7',
+                        borderRadius: '16px', color: '#166534', fontSize: '0.95rem', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '12px',
+                        boxShadow: '0 4px 12px rgba(22, 101, 52, 0.08)'
                     }}>
-                        <CheckCircle size={18} weight="bold" />
-                        Account created successfully! Redirecting to login...
+                        <CheckCircle size={40} weight="bold" color="#22c55e" />
+                        <div>
+                            <div style={{ fontWeight: 800, fontSize: '1.1rem', marginBottom: '4px' }}>Registration Successful!</div>
+                            <div style={{ fontSize: '0.85rem', lineHeight: '1.4', opacity: 0.9 }}>
+                                Your account is currently <strong>Pending Admin Approval</strong>.
+                                Please wait for an administrator to activate your access.
+                            </div>
+                        </div>
                     </div>
                 )}
 
-                {!success && (
+                {checkingSettings ? (
+                    <div style={{ padding: '2rem', textAlign: 'center', color: '#64748b', fontWeight: 600 }}>
+                        Verifying system access...
+                    </div>
+                ) : !registrationEnabled ? (
+                    <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '1.5rem', alignItems: 'center' }}>
+                        <div style={{
+                            width: '60px', height: '60px', borderRadius: '50%', background: '#fff1f2',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center'
+                        }}>
+                            <LockIcon size={32} color="#ef4444" weight="bold" />
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                            <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: '#991b1b', margin: 0 }}>Registration Disabled</h3>
+                            <p style={{ fontSize: '0.9rem', color: '#b91c1c', lineHeight: '1.5', margin: 0 }}>
+                                Public account creation is currently restricted. Please contact your administrator for an invitation.
+                            </p>
+                        </div>
+                        <button
+                            onClick={() => navigate('/login')}
+                            style={{
+                                width: '100%', padding: '12px', borderRadius: '10px', background: '#0f172a',
+                                color: 'white', border: 'none', fontWeight: 700, cursor: 'pointer'
+                            }}
+                        >
+                            Return to Login
+                        </button>
+                    </div>
+                ) : !success ? (
                     <form onSubmit={handleSubmit} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                         <div className="input-group" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                             <label style={{ fontSize: '0.85rem', fontWeight: 600, color: '#2c3e50' }}>Full Name</label>
@@ -157,7 +210,7 @@ const Signup = () => {
                                 display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 16px',
                                 background: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', transition: 'all 0.2s'
                             }}>
-                                <Lock size={20} color="#2c3e50" opacity={0.5} />
+                                <LockIcon size={20} color="#2c3e50" opacity={0.5} />
                                 <input
                                     type="password"
                                     value={password}
@@ -184,7 +237,7 @@ const Signup = () => {
                             {!loading && <ArrowRight size={20} weight="bold" />}
                         </button>
                     </form>
-                )}
+                ) : null}
 
                 <div style={{ marginTop: '1rem', borderTop: '1px solid #eee', width: '100%', paddingTop: '1rem', textAlign: 'center' }}>
                     <p style={{ fontSize: '0.9rem', color: '#64748b', margin: 0 }}>

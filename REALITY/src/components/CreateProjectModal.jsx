@@ -1,26 +1,34 @@
 import React, { useState } from 'react';
 import { X, CheckCircle, UploadSimple, MapPin, Calendar, CurrencyDollar, Users, Robot, FileText, ShieldCheck, CaretDown, CaretRight } from '@phosphor-icons/react';
 
-const CreateProjectModal = ({ onClose, onSave }) => {
+const CreateProjectModal = ({ onClose, onSave, project }) => {
     const [formData, setFormData] = useState({
         // 1. Basic Details
-        projectName: '', projectType: 'Residential', description: '', status: 'Draft', priority: 'Medium',
+        projectName: project?.name || '',
+        projectType: project?.projectType || 'Residential',
+        description: project?.description || '',
+        status: project?.status || 'Draft',
+        priority: project?.priority || 'Medium',
         // 2. Client Info
-        clientName: '', clientEmail: '', clientMobile: '', clientType: 'Individual', clientAccess: true,
+        clientName: project?.clientInfo?.name || '',
+        clientEmail: project?.clientInfo?.email || '',
+        clientMobile: project?.clientInfo?.mobile || '',
+        clientType: project?.clientInfo?.type || 'Individual',
+        clientAccess: project?.clientInfo?.access ?? true,
         // 3. Location
-        siteAddress: '', city: '', state: '', country: '', pincode: '', geoLocation: '',
-        // 4. Timeline
-        startDate: '', endDate: '', phases: [], milestones: [],
-        // 5. Budget
-        estimatedCost: '', currency: 'USD', paymentMode: 'Milestone-based', boqFile: null,
-        // 6. Team
-        builder: '', civilEngineer: '', siteManager: '', qc: '', architect: '',
-        // 7. Automation
-        automationEnabled: false, autoUpdate: false, delayAlert: false, costAlert: false, materialAutomation: false, aiPredictions: false,
-        // 8. Documents
-        drawings: null, permits: null, contracts: null,
-        // 9. Access
-        clientViewLevel: 'Limited', engineerEditRights: false, siteManagerPermissions: 'Standard', reportVisibility: 'Internal Only'
+        siteAddress: project?.location || '',
+        city: project?.city || '',
+        state: project?.state || '',
+        country: project?.country || '',
+        pincode: project?.pincode || '',
+        geoLocation: project?.geoLocation || '',
+        // ... rest stays the same or adapted as needed ...
+        startDate: project?.startDate ? new Date(project.startDate).toISOString().split('T')[0] : '',
+        endDate: project?.endDate ? new Date(project.endDate).toISOString().split('T')[0] : '',
+        estimatedCost: project?.budget?.replace(/[^0-9]/g, '') || '',
+        currency: 'USD',
+        paymentMode: 'Milestone-based',
+        automationEnabled: project?.automation?.enabled || false,
     });
 
     const [activeSection, setActiveSection] = useState(1);
@@ -55,8 +63,8 @@ const CreateProjectModal = ({ onClose, onSave }) => {
                 {/* Header */}
                 <div style={{ padding: '1.5rem 2rem', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc', borderTopLeftRadius: '24px', borderTopRightRadius: '24px' }}>
                     <div>
-                        <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#1e293b', margin: 0 }}>Start New Project</h2>
-                        <p style={{ margin: '4px 0 0 0', color: '#64748b', fontSize: '0.9rem' }}>Configure all project details, teams, and automation settings.</p>
+                        <h2 style={{ fontSize: '1.5rem', fontWeight: 800, color: '#1e293b', margin: 0 }}>{project ? 'Edit Project' : 'Start New Project'}</h2>
+                        <p style={{ margin: '4px 0 0 0', color: '#64748b', fontSize: '0.9rem' }}>{project ? 'Update project details and settings.' : 'Configure all project details, teams, and automation settings.'}</p>
                     </div>
                     <button onClick={onClose} style={{ background: 'white', border: '1px solid #e2e8f0', borderRadius: '50%', width: '40px', height: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', color: '#64748b' }}>
                         <X size={20} weight="bold" />
@@ -386,7 +394,7 @@ const CreateProjectModal = ({ onClose, onSave }) => {
                         </button>
                     ) : (
                         <button onClick={handleSubmit} style={{ padding: '12px 24px', borderRadius: '12px', background: '#10b981', color: 'white', border: 'none', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px', boxShadow: '0 4px 12px rgba(16, 185, 129, 0.3)' }}>
-                            <CheckCircle weight="bold" size={20} /> Create Project
+                            <CheckCircle weight="bold" size={20} /> {project ? 'Save Changes' : 'Create Project'}
                         </button>
                     )}
                 </div>

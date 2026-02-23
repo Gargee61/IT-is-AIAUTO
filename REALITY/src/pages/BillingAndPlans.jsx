@@ -1,57 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { API_BASE_URL } from '../config/api';
+import socketService from '../services/socket';
+import { toast } from 'react-hot-toast';
 import {
-    ArrowLeft, Crown, CheckCircle, Warning, Lock, CreditCard,
+    ArrowLeft, Crown, CheckCircle, Warning, Lock as LockIcon, CreditCard,
     TrendUp, Users, HardHat, Robot, CloudArrowUp, FileText,
     Receipt, Clock, Bell, CurrencyDollar, ShieldCheck,
     Download, CaretDown, Plus, Minus, Gear
 } from '@phosphor-icons/react';
 
 const BillingAndPlans = ({ setCurrentPage }) => {
-    const [activeTab, setActiveTab] = useState('payment'); // for section 7 tabs
-    const [selectedPlan, setSelectedPlan] = useState('Pro'); // Track selected plan for details view
-    const [autoRenew, setAutoRenew] = useState(true);
-
-    // Plan Details Data
-    const planDetails = {
-        'Basic': [
-            { name: 'Projects', limit: '5', status: 'active' },
-            { name: 'Users', limit: '10', status: 'active' },
-            { name: 'Global Reports', limit: 'Basic', status: 'warning' },
-            { name: 'AI Insights', limit: 'None', status: 'locked' },
-            { name: 'Data Export', limit: 'No', status: 'locked' },
-        ],
-        'Pro': [
-            { name: 'Projects', limit: '10', status: 'active' },
-            { name: 'Users', limit: '20', status: 'active' },
-            { name: 'Global Reports', limit: 'Yes', status: 'active' },
-            { name: 'AI Insights', limit: 'Basic', status: 'warning' },
-            { name: 'Data Export', limit: 'Yes', status: 'active' },
-        ],
-        'Enterprise': [
-            { name: 'Projects', limit: 'Unlimited', status: 'active' },
-            { name: 'Users', limit: 'Unlimited', status: 'active' },
-            { name: 'Global Reports', limit: 'Advanced', status: 'active' },
-            { name: 'AI Insights', limit: 'Advanced', status: 'active' },
-            { name: 'Data Export', limit: 'Yes', status: 'active' },
-        ]
-    };
-
-    // Mock Data
-    const usageStats = [
-        { label: 'Projects', used: 8, total: 10, color: '#10b981' }, // Green
-        { label: 'Users', used: 15, total: 20, color: '#f59e0b' }, // Yellow
-        { label: 'Automation Runs', used: 320, total: 500, color: '#3b82f6' }, // Blue
-        { label: 'AI Predictions', used: 90, total: 200, color: '#8b5cf6' }, // Purple
-        { label: 'Storage', used: 12, total: 20, unit: 'GB', color: '#ec4899' } // Pink
-    ];
-
-
-
-    const plans = [
-        { name: 'Basic', price: '₹2,999', period: 'mo', features: ['5 Projects', '10 Users', 'Basic Reports'] },
-        { name: 'Pro', price: '₹7,999', period: 'mo', features: ['10 Projects', '20 Users', 'Advanced AI', 'Priority Support'], isCurrent: true },
-        { name: 'Enterprise', price: '₹19,999', period: 'mo', features: ['Unlimited Projects', 'Unlimited Users', 'Custom AI', 'Dedicated Account Manager'] }
-    ];
+    const [billingData, setBillingData] = useState(null);
+    const [activeTab, setActiveTab] = useState('payment');
+    const [loading, setLoading] = useState(true);
+    const [previewPlan, setPreviewPlan] = useState(null);
 
     const [activeAddons, setActiveAddons] = useState([
         { name: 'Extra Users (+5)', price: '₹999/mo', quantity: 0, enabled: false },
@@ -65,6 +28,129 @@ const BillingAndPlans = ({ setCurrentPage }) => {
         { label: 'Usage limit alerts', enabled: true },
         { label: 'Payment failure alerts', enabled: true }
     ]);
+
+    const userId = "65ca9f56e9c123456789abcd"; // Mocked for demo; in real app, get from Auth context
+
+    const fetchBilling = async () => {
+        try {
+            const res = await axios.get(`${API_BASE_URL}/billing/${userId}`);
+            setBillingData(res.data);
+            setPreviewPlan(res.data.plan);
+            setLoading(false);
+        } catch (err) {
+            console.error("Failed to fetch billing:", err);
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        fetchBilling();
+
+        const socket = socketService.getSocket();
+        if (socket) {
+            socket.on('billingUpdated', (data) => {
+                if (data.userId === userId) {
+                    setBillingData(data);
+                    if (!previewPlan) setPreviewPlan(data.plan);
+                    toast.success("Billing data updated in real-time!");
+                }
+            });
+
+            // Refresh if usage changes via other events
+            socket.on('newUser', fetchBilling);
+            socket.on('paymentUpdated', fetchBilling);
+        }
+
+        return () => {
+            if (socket) {
+                socket.off('billingUpdated');
+                socket.off('newUser');
+                socket.off('paymentUpdated');
+            }
+        };
+    }, []);
+
+    const toggleAutoRenew = async () => {
+        try {
+            const newStatus = !billingData.autoRenew;
+            const res = await axios.patch(`${API_BASE_URL}/billing/${userId}`, { autoRenew: newStatus });
+            setBillingData(res.data);
+            toast.success(`Auto-renew ${newStatus ? 'enabled' : 'disabled'}`);
+        } catch (err) {
+            toast.error("Failed to update settings");
+        }
+    };
+
+    const handlePlanUpgrade = async (planName) => {
+        try {
+            const res = await axios.patch(`${API_BASE_URL}/billing/${userId}`, { plan: planName });
+            setBillingData(res.data);
+            toast.success(`Successfully switched to ${planName} plan!`);
+        } catch (err) {
+            toast.error("Plan upgrade failed");
+        }
+    };
+
+    if (loading || !billingData) {
+        return <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', color: 'var(--pivot-blue)', fontWeight: 800 }}>Loading live metrics...</div>;
+    }
+
+    const usageStats = [
+        { label: 'Projects', used: billingData.usage.projects.used, total: billingData.usage.projects.limit, color: '#10b981' },
+        { label: 'Users', used: billingData.usage.users.used, total: billingData.usage.users.limit, color: '#f59e0b' },
+        { label: 'Automation', used: billingData.usage.automationRuns.used, total: billingData.usage.automationRuns.limit, color: '#3b82f6' },
+        { label: 'AI Predicts', used: billingData.usage.aiPredictions.used, total: billingData.usage.aiPredictions.limit, color: '#8b5cf6' },
+        { label: 'Storage', used: billingData.usage.storageGB.used, total: billingData.usage.storageGB.limit, unit: 'GB', color: '#ec4899' }
+    ];
+
+    const plans = [
+        { name: 'Basic', price: '₹2,999', period: 'mo', features: ['5 Projects', '10 Users', 'Basic Reports', 'Community Support'] },
+        { name: 'Pro', price: '₹7,999', period: 'mo', features: ['10 Projects', '20 Users', 'Advanced AI', 'Priority Support', 'Data Export'] },
+        { name: 'Enterprise', price: '₹19,999', period: 'mo', features: ['Unlimited Projects', 'Unlimited Users', 'Elite AI', '24/7 Support', 'Custom API'] }
+    ];
+
+    const planDetails = {
+        'Basic': [
+            { name: 'Projects', limit: '5', status: 'active' },
+            { name: 'Users', limit: '10', status: 'active' },
+            { name: 'Global Reports', limit: 'Basic', status: 'warning' },
+            { name: 'AI Insights', limit: 'Basic', status: 'warning' },
+            { name: 'Data Export', limit: 'No', status: 'locked' },
+            { name: 'Custom API', limit: 'Locked', status: 'locked' },
+        ],
+        'Pro': [
+            { name: 'Projects', limit: '10', status: 'active' },
+            { name: 'Users', limit: '20', status: 'active' },
+            { name: 'Global Reports', limit: 'Advanced', status: 'active' },
+            { name: 'AI Insights', limit: 'Pro', status: 'active' },
+            { name: 'Data Export', limit: 'Yes', status: 'active' },
+            { name: 'Custom API', limit: 'Locked', status: 'locked' },
+        ],
+        'Enterprise': [
+            { name: 'Projects', limit: 'Unlimited', status: 'active' },
+            { name: 'Users', limit: 'Unlimited', status: 'active' },
+            { name: 'Global Reports', limit: 'Custom', status: 'active' },
+            { name: 'AI Insights', limit: 'Elite', status: 'active' },
+            { name: 'Data Export', limit: 'Yes', status: 'active' },
+            { name: 'Custom API', limit: 'Unlimited', status: 'active' },
+        ]
+    };
+
+
+
+    const handleDownloadInvoice = (invoice = null) => {
+        // If specific invoice provided, we could customize the print content
+        // For now, we'll use a generic "Current Statement" or the provided one
+        try {
+            toast.loading("Preparing invoice...");
+            setTimeout(() => {
+                window.print();
+                toast.dismiss();
+            }, 500);
+        } catch (error) {
+            toast.error("Failed to generate invoice");
+        }
+    };
 
     const handleAddonQuantityChange = (index, delta) => {
         const newAddons = [...activeAddons];
@@ -125,10 +211,14 @@ const BillingAndPlans = ({ setCurrentPage }) => {
                     <div style={{ padding: '6px 12px', background: '#dcfce7', color: '#166534', borderRadius: '20px', fontSize: '0.8rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#16a34a' }}></div> Active
                     </div>
-                    <button style={{ padding: '10px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', background: 'white', color: '#1e293b', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <button
+                        onClick={() => handleDownloadInvoice()}
+                        style={{ padding: '10px 20px', borderRadius: '12px', border: '1px solid #e2e8f0', background: 'white', color: '#1e293b', fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <Download size={18} weight="bold" /> Download Invoice
                     </button>
-                    <button style={{ padding: '10px 20px', borderRadius: '12px', border: 'none', background: 'var(--pivot-blue)', color: 'white', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px rgba(0, 71, 171, 0.2)' }}>
+                    <button
+                        onClick={() => document.getElementById('plans-selection')?.scrollIntoView({ behavior: 'smooth' })}
+                        style={{ padding: '10px 20px', borderRadius: '12px', border: 'none', background: 'var(--pivot-blue)', color: 'white', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px rgba(0, 71, 171, 0.2)' }}>
                         Upgrade Plan
                     </button>
                 </div>
@@ -142,31 +232,31 @@ const BillingAndPlans = ({ setCurrentPage }) => {
                     </div>
                     <div>
                         <div style={{ fontSize: '0.9rem', color: '#64748b', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.5px' }}>Current Plan</div>
-                        <div style={{ fontSize: '2rem', fontWeight: 900, color: '#1e293b' }}>Pro Plan</div>
+                        <div style={{ fontSize: '2rem', fontWeight: 900, color: '#1e293b' }}>{billingData.plan} Plan</div>
                         <div style={{ fontSize: '0.9rem', color: '#475569', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span style={{ fontWeight: 700 }}>₹7,999</span> / month • billed monthly
+                            <span style={{ fontWeight: 700 }}>{plans.find(p => p.name === billingData.plan)?.price || '₹0'}</span> / month • {billingData.billingCycle} billing
                         </div>
                     </div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
-                    <div style={{ marginBottom: '8px', fontSize: '0.9rem', color: '#64748b' }}>Renewal Date: <span style={{ fontWeight: 700, color: '#1e293b' }}>March 14, 2026</span></div>
+                    <div style={{ marginBottom: '8px', fontSize: '0.9rem', color: '#64748b' }}>Renewal Date: <span style={{ fontWeight: 700, color: '#1e293b' }}>{new Date(billingData.nextBillingDate).toLocaleDateString()}</span></div>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '10px' }}>
                         <span style={{ fontSize: '0.9rem', fontWeight: 600 }}>Auto-Renew</span>
                         <div
-                            onClick={() => setAutoRenew(!autoRenew)}
+                            onClick={toggleAutoRenew}
                             style={{
                                 width: '40px', height: '20px',
-                                background: autoRenew ? '#10b981' : '#e2e8f0',
+                                background: billingData.autoRenew ? '#10b981' : '#e2e8f0',
                                 borderRadius: '20px', position: 'relative', cursor: 'pointer',
-                                transition: 'background 0.2s'
+                                transition: 'all 0.2s'
                             }}
                         >
                             <div style={{
                                 position: 'absolute',
-                                right: autoRenew ? '2px' : '22px',
+                                right: billingData.autoRenew ? '2px' : '22px',
                                 top: '2px', width: '16px', height: '16px',
                                 background: 'white', borderRadius: '50%',
-                                transition: 'right 0.2s'
+                                transition: 'all 0.2s'
                             }}></div>
                         </div>
                     </div>
@@ -174,7 +264,7 @@ const BillingAndPlans = ({ setCurrentPage }) => {
             </div>
 
             {/* 3. Usage Overview */}
-            <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: '#1e293b', marginBottom: '1.5rem' }}>Usage Overview</h3>
+            <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: '#1e293b', marginBottom: '1.5rem' }}>Automated Live Usage</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '1.5rem', marginBottom: '3rem' }}>
                 {usageStats.map((stat, i) => (
                     <div key={i} className="card" style={{ padding: '1.5rem', display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -186,7 +276,13 @@ const BillingAndPlans = ({ setCurrentPage }) => {
                             {stat.used} <span style={{ fontSize: '0.8rem', color: '#94a3b8', fontWeight: 600 }}>/ {stat.total} {stat.unit}</span>
                         </div>
                         <div style={{ width: '100%', height: '6px', background: '#f1f5f9', borderRadius: '4px', overflow: 'hidden' }}>
-                            <div style={{ width: `${(stat.used / stat.total) * 100}%`, height: '100%', background: stat.color, borderRadius: '4px' }}></div>
+                            <div style={{
+                                width: `${Math.min(100, (stat.used / stat.total) * 100)}%`,
+                                height: '100%',
+                                background: stat.used >= stat.total ? '#ef4444' : stat.color,
+                                borderRadius: '4px',
+                                transition: 'width 1s ease-in-out'
+                            }}></div>
                         </div>
                     </div>
                 ))}
@@ -196,7 +292,7 @@ const BillingAndPlans = ({ setCurrentPage }) => {
                 {/* 4. Plan Features & Limits */}
                 <div className="card" style={{ padding: '1.5rem' }}>
                     <h3 style={{ fontSize: '1.1rem', fontWeight: 800, color: '#1e293b', marginBottom: '1.5rem' }}>
-                        Plan Features & Limits <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b', marginLeft: '10px' }}>({selectedPlan})</span>
+                        Live Plan Entitlements <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b', marginLeft: '10px' }}>({previewPlan || billingData.plan})</span>
                     </h3>
                     <table style={{ width: '100%', borderCollapse: 'collapse' }}>
                         <thead>
@@ -207,44 +303,39 @@ const BillingAndPlans = ({ setCurrentPage }) => {
                             </tr>
                         </thead>
                         <tbody>
-                            {planDetails[selectedPlan].map((feature, i) => (
+                            {planDetails[previewPlan || billingData.plan].map((feature, i) => (
                                 <tr key={i} style={{ borderBottom: '1px solid #f1f5f9' }}>
                                     <td style={{ padding: '12px', fontWeight: 600, color: '#334155' }}>{feature.name}</td>
                                     <td style={{ padding: '12px', fontWeight: 700, color: '#1e293b' }}>{feature.limit}</td>
                                     <td style={{ padding: '12px', textAlign: 'right' }}>
                                         {feature.status === 'active' && <CheckCircle size={20} weight="fill" color="#10b981" />}
                                         {feature.status === 'warning' && <Warning size={20} weight="fill" color="#f59e0b" />}
-                                        {feature.status === 'locked' && <Lock size={20} weight="fill" color="#cbd5e1" />}
+                                        {feature.status === 'locked' && <LockIcon size={20} weight="fill" color="#cbd5e1" />}
                                     </td>
                                 </tr>
                             ))}
-                            {/* Locked Feature Example */}
-                            <tr style={{ opacity: 0.6 }}>
-                                <td style={{ padding: '12px', fontWeight: 600, color: '#94a3b8' }}>Custom API Access</td>
-                                <td style={{ padding: '12px', fontWeight: 700, color: '#94a3b8' }}>-</td>
-                                <td style={{ padding: '12px', textAlign: 'right' }}><Lock size={20} weight="fill" color="#cbd5e1" /></td>
-                            </tr>
                         </tbody>
                     </table>
                 </div>
 
                 {/* 5. Upgrade / Downgrade Section */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+                <div id="plans-selection" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
                     {plans.map((plan, i) => (
                         <div
                             key={i}
-                            onClick={() => setSelectedPlan(plan.name)}
+                            onClick={() => setPreviewPlan(plan.name)}
                             className="card"
                             style={{
                                 padding: '1.5rem',
-                                border: selectedPlan === plan.name ? '2px solid var(--pivot-blue)' : '1px solid #e2e8f0',
-                                background: selectedPlan === plan.name ? '#f8fafc' : 'white',
+                                border: previewPlan === plan.name ? '2px solid var(--pivot-blue)' : (billingData.plan === plan.name ? '1.5px solid #cbd5e1' : '1px solid #e2e8f0'),
+                                background: previewPlan === plan.name ? '#f0f7ff' : (billingData.plan === plan.name ? '#f8fafc' : 'white'),
                                 position: 'relative',
                                 cursor: 'pointer',
-                                transition: 'all 0.2s ease'
+                                transition: 'all 0.2s ease',
+                                transform: previewPlan === plan.name ? 'scale(1.02)' : 'scale(1)'
                             }}
                         >
-                            {plan.isCurrent && <div style={{ position: 'absolute', top: '-10px', right: '20px', background: 'var(--pivot-blue)', color: 'white', padding: '4px 12px', borderRadius: '12px', fontSize: '0.7rem', fontWeight: 700 }}>CURRENT</div>}
+                            {billingData.plan === plan.name && <div style={{ position: 'absolute', top: '-10px', right: '20px', background: 'var(--pivot-blue)', color: 'white', padding: '4px 12px', borderRadius: '12px', fontSize: '0.7rem', fontWeight: 700 }}>CURRENT</div>}
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                                 <div style={{ fontWeight: 800, fontSize: '1.1rem' }}>{plan.name}</div>
                                 <div style={{ fontWeight: 700, fontSize: '1rem' }}>{plan.price}<span style={{ fontSize: '0.7rem', color: '#64748b' }}>/{plan.period}</span></div>
@@ -254,9 +345,12 @@ const BillingAndPlans = ({ setCurrentPage }) => {
                                     <li key={j} style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '4px' }}>• {f}</li>
                                 ))}
                             </ul>
-                            {!plan.isCurrent && (
-                                <button style={{ width: '100%', padding: '8px', border: '1px solid #e2e8f0', background: 'white', borderRadius: '8px', fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem' }}>
-                                    {i > 1 ? 'Upgrade' : 'Downgrade'}
+                            {billingData.plan !== plan.name && (
+                                <button
+                                    onClick={() => handlePlanUpgrade(plan.name)}
+                                    style={{ width: '100%', padding: '8px', border: 'none', background: 'var(--pivot-blue)', color: 'white', borderRadius: '8px', fontWeight: 700, cursor: 'pointer', fontSize: '0.85rem' }}
+                                >
+                                    Switch to {plan.name}
                                 </button>
                             )}
                         </div>
@@ -333,7 +427,9 @@ const BillingAndPlans = ({ setCurrentPage }) => {
                                         <span style={{ padding: '4px 10px', borderRadius: '12px', background: '#dcfce7', color: '#166534', fontSize: '0.75rem', fontWeight: 700 }}>{inv.status}</span>
                                     </td>
                                     <td style={{ padding: '12px', textAlign: 'right' }}>
-                                        <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--pivot-blue)' }}><Download size={18} weight="bold" /></button>
+                                        <button
+                                            onClick={() => handleDownloadInvoice(inv)}
+                                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--pivot-blue)' }}><Download size={18} weight="bold" /></button>
                                     </td>
                                 </tr>
                             ))}
@@ -400,6 +496,103 @@ const BillingAndPlans = ({ setCurrentPage }) => {
                     </tbody>
                 </table>
             </div>
+
+            {/* 11. Hidden Printable Invoice Template */}
+            <div className="print-only-invoice" style={{ display: 'none' }}>
+                <div style={{ padding: '40px', color: '#1e293b', fontFamily: 'Inter, sans-serif' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '2px solid #e2e8f0', paddingBottom: '20px', marginBottom: '30px' }}>
+                        <div>
+                            <h1 style={{ color: '#0047AB', margin: 0, fontSize: '24px', fontWeight: 900 }}>AI_AUTO</h1>
+                            <p style={{ margin: '5px 0', fontSize: '14px', color: '#64748b' }}>Enterprise SaaS Infrastructure</p>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                            <h2 style={{ margin: 0, fontSize: '20px' }}>INVOICE</h2>
+                            <p style={{ margin: '5px 0', fontSize: '14px', color: '#475569' }}>#INV-{new Date().getFullYear()}-001</p>
+                        </div>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '40px' }}>
+                        <div>
+                            <p style={{ fontWeight: 700, margin: '0 0 10px 0', fontSize: '14px', color: '#64748b' }}>BILL TO:</p>
+                            <p style={{ fontWeight: 800, margin: 0 }}>Client Organisation</p>
+                            <p style={{ margin: '5px 0', fontSize: '14px' }}>admin@reality-os.com</p>
+                        </div>
+                        <div style={{ textAlign: 'right' }}>
+                            <p style={{ fontWeight: 700, margin: '0 0 10px 0', fontSize: '14px', color: '#64748b' }}>DATE ISSUED:</p>
+                            <p style={{ fontWeight: 800, margin: 0 }}>{new Date().toLocaleDateString()}</p>
+                        </div>
+                    </div>
+
+                    <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: '40px' }}>
+                        <thead>
+                            <tr style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0' }}>
+                                <th style={{ textAlign: 'left', padding: '12px', fontSize: '12px', color: '#64748b' }}>DESCRIPTION</th>
+                                <th style={{ textAlign: 'right', padding: '12px', fontSize: '12px', color: '#64748b' }}>STATUS</th>
+                                <th style={{ textAlign: 'right', padding: '12px', fontSize: '12px', color: '#64748b' }}>AMOUNT</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
+                                <td style={{ padding: '15px 12px' }}>
+                                    <p style={{ fontWeight: 700, margin: 0 }}>{billingData.plan} Plan Subscription</p>
+                                    <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#64748b' }}>Monthly usage fee & automated infrastructure</p>
+                                </td>
+                                <td style={{ textAlign: 'right', padding: '15px 12px', fontWeight: 700, color: '#16a34a' }}>Paid</td>
+                                <td style={{ textAlign: 'right', padding: '15px 12px', fontWeight: 800 }}>{plans.find(p => p.name === billingData.plan)?.price}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+
+                    <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                        <div style={{ width: '250px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                                <span style={{ color: '#64748b', fontSize: '14px' }}>Subtotal</span>
+                                <span style={{ fontWeight: 700 }}>{plans.find(p => p.name === billingData.plan)?.price}</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '10px' }}>
+                                <span style={{ color: '#64748b', fontSize: '14px' }}>Tax (0%)</span>
+                                <span style={{ fontWeight: 700 }}>₹0</span>
+                            </div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '2px solid #e2e8f0', paddingTop: '10px', marginTop: '10px' }}>
+                                <span style={{ fontWeight: 900, fontSize: '16px' }}>Total Amount</span>
+                                <span style={{ fontWeight: 900, fontSize: '18px', color: '#0047AB' }}>{plans.find(p => p.name === billingData.plan)?.price}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div style={{ marginTop: '100px', borderTop: '1px solid #e2e8f0', paddingTop: '20px', fontSize: '12px', color: '#94a3b8', textAlign: 'center' }}>
+                        <p>This is a computer-generated document. No signature is required.</p>
+                        <p>© {new Date().getFullYear()} AI_AUTO Infrastructure. All rights reserved.</p>
+                    </div>
+                </div>
+            </div>
+
+            <style>{`
+                @media screen {
+                    .print-only-invoice { 
+                        display: none !important; 
+                    }
+                }
+                @media print {
+                    body * { 
+                        visibility: hidden; 
+                    }
+                    .print-only-invoice, .print-only-invoice * { 
+                        visibility: visible; 
+                    }
+                    .print-only-invoice {
+                        display: block !important;
+                        position: absolute;
+                        left: 0;
+                        top: 0;
+                        width: 100%;
+                    }
+                    @page { 
+                        margin: 1.5cm; 
+                        size: auto; 
+                    }
+                }
+            `}</style>
 
         </div>
     );

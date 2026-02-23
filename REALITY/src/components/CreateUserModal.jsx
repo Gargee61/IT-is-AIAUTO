@@ -1,29 +1,51 @@
 import React, { useState, useEffect } from 'react';
 import { X, User, IdentificationCard, Envelope, Phone, Image, CheckCircle, ShieldCheck, ChartBar, Lock, Eye, Bell, Globe, Key, Tag } from '@phosphor-icons/react';
 
-const CreateUserModal = ({ onClose, onSave }) => {
+const CreateUserModal = ({ onClose, onSave, initialData = null }) => {
     const [formData, setFormData] = useState({
         // 1. Basic Info
-        firstName: '', lastName: '', name: '', email: '', mobile: '', userId: `USR-${Math.floor(Math.random() * 10000)}`, photo: null,
+        firstName: initialData?.name?.split(' ')[0] || '',
+        lastName: initialData?.name?.split(' ').slice(1).join(' ') || '',
+        name: initialData?.name || '',
+        email: initialData?.email || '',
+        mobile: initialData?.mobile || '',
+        userId: initialData?.userId || `USR-${Math.floor(Math.random() * 10000)}`,
+        photo: initialData?.photo || null,
         // 2. Role
-        roles: [],
+        roles: initialData?.role ? [initialData.role] : [],
         // 3. Dashboard Access
-        dashboards: [],
-        // 4. Permissions (View, Create, Edit, Approve, Delete)
-        permissions: {},
+        dashboards: initialData?.dashboards || [],
+        // 4. Permissions
+        permissions: initialData?.permissions || {},
         // 5. Project Assignment
-        assignedProjects: [], assignedSites: [], projectRole: 'Support',
+        assignedProjects: initialData?.assignedProjects || [],
+        assignedSites: initialData?.assignedSites || [],
+        projectRole: initialData?.projectRole || 'Support',
         // 6. Automation
-        automationEnabled: false, ruleCreation: false, ruleEditing: false, alertLevel: 'Standard',
+        automationEnabled: initialData?.automationEnabled || false,
+        ruleCreation: initialData?.ruleCreation || false,
+        ruleEditing: initialData?.ruleEditing || false,
+        alertLevel: initialData?.alertLevel || 'Standard',
         // 7. Security
-        tempPassword: `Tmp-${Math.random().toString(36).slice(-6)}`, forceChange: true, twoFactor: false, status: 'Active',
+        tempPassword: '',
+        forceChange: initialData?.forceChange ?? true,
+        twoFactor: initialData?.twoFactor || false,
+        status: initialData?.status || 'Active',
         // 8. Reporting
-        viewGlobalReports: false, dataVisibility: 'Assigned', exportPermission: false,
+        viewGlobalReports: initialData?.viewGlobalReports || false,
+        dataVisibility: initialData?.dataVisibility || 'Assigned',
+        exportPermission: initialData?.exportPermission || false,
         // 9. Notification
-        emailAlerts: true, smsAlerts: false, inAppNotifs: true, reportSchedule: 'Weekly',
-        // 10. Audit (System generated usually, but defined here for structure)
-        createdBy: 'Admin', createdOn: new Date().toISOString()
+        emailAlerts: initialData?.emailAlerts ?? true,
+        smsAlerts: initialData?.smsAlerts || false,
+        inAppNotifs: initialData?.inAppNotifs ?? true,
+        reportSchedule: initialData?.reportSchedule || 'Weekly',
+        // 10. Audit
+        createdBy: initialData?.createdBy || 'Admin',
+        createdOn: initialData?.createdAt || new Date().toISOString()
     });
+
+    const isEdit = !!initialData;
 
     // Smart Defaults based on Role
     useEffect(() => {
@@ -124,7 +146,7 @@ const CreateUserModal = ({ onClose, onSave }) => {
                 <div style={{ padding: '1.5rem', borderBottom: '1px solid #f1f5f9', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#f8fafc' }}>
                     <div>
                         <h2 style={{ fontSize: '1.2rem', fontWeight: 900, color: '#0f172a', margin: 0, display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <User size={24} color="var(--pivot-blue)" weight="duotone" /> Create New User
+                            <User size={24} color="var(--pivot-blue)" weight="duotone" /> {isEdit ? 'Edit User Profile' : 'Create New User'}
                         </h2>
                         <p style={{ fontSize: '0.75rem', margin: '4px 0 0 0', color: '#64748b', fontWeight: 600 }}>Configure access credentials, role-based permissions, and security settings.</p>
                     </div>
@@ -323,7 +345,7 @@ const CreateUserModal = ({ onClose, onSave }) => {
                 {/* Footer */}
                 <div style={{ padding: '1.5rem', borderTop: '1px solid #f1f5f9', display: 'flex', justifyContent: 'flex-end', gap: '1rem', background: 'white' }}>
                     <button onClick={onClose} style={{ padding: '12px 24px', borderRadius: '12px', border: '1px solid #e2e8f0', background: 'white', color: '#64748b', fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
-                    <button onClick={() => onSave(formData)} style={{ padding: '12px 24px', borderRadius: '12px', border: 'none', background: 'var(--pivot-blue)', color: 'white', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px rgba(0, 71, 171, 0.2)' }}>Create User Account</button>
+                    <button onClick={() => onSave(formData, initialData?._id)} style={{ padding: '12px 24px', borderRadius: '12px', border: 'none', background: 'var(--pivot-blue)', color: 'white', fontWeight: 700, cursor: 'pointer', boxShadow: '0 4px 12px rgba(0, 71, 171, 0.2)' }}>{isEdit ? 'Save Changes' : 'Create User Account'}</button>
                 </div>
             </div>
         </div>

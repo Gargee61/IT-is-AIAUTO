@@ -23,13 +23,10 @@ const Sidebar = ({ currentPage, setCurrentPage, onLogout }) => {
             case 'builder':
                 return [
                     ...baseItems,
-                    { id: 'projects', label: 'Portfolio', icon: <Buildings size={24} /> },
-                    { id: 'leads', label: 'Leads Analytics', icon: <UsersThree size={24} /> },
                 ];
             case 'civil_engineer':
                 return [
                     ...baseItems,
-                    { id: 'tasks', label: 'Field Tasks', icon: <CalendarCheck size={24} /> },
                 ];
             case 'project_site':
                 return [

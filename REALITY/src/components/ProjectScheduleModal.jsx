@@ -7,7 +7,7 @@ import {
     TrendDown, Info, CalendarDots, HardHat, Package,
     Truck, WarningOctagon, Star, ShieldCheck, Pulse,
     Funnel, MagnifyingGlass, FilePdf, Link, ShareNetwork,
-    Lock, CaretDown, DotsThreeOutlineVertical, PencilSimple,
+    Lock as LockIcon, CaretDown, DotsThreeOutlineVertical, PencilSimple,
     ArrowsClockwise, FileText, DownloadSimple
 } from '@phosphor-icons/react';
 
@@ -512,8 +512,8 @@ const ProjectScheduleModal = ({ isOpen, onClose, project, tasks, user = { role: 
                                                             )}
                                                             {(user?.role === 'Admin' || user?.role === 'Builder') && (
                                                                 <>
-                                                                    <ActionButton icon={<Lock size={14} />} label="Approve" title="Approve Reschedule" color="#10b981" onClick={() => handleAction(task, 'approve')} />
-                                                                    <ActionButton icon={<Lock size={14} />} label="Baseline" title="Lock Baseline" onClick={() => handleAction(task, 'baseline')} />
+                                                                    <ActionButton icon={<LockIcon size={14} />} label="Approve" title="Approve Reschedule" color="#10b981" onClick={() => handleAction(task, 'approve')} />
+                                                                    <ActionButton icon={<LockIcon size={14} />} label="Baseline" title="Lock Baseline" onClick={() => handleAction(task, 'baseline')} />
                                                                 </>
                                                             )}
                                                         </div>

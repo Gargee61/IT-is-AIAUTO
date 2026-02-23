@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Lock, ArrowRight, Buildings, Warning } from '@phosphor-icons/react';
+import { User, Lock as LockIcon, ArrowRight, Buildings, Warning } from '@phosphor-icons/react';
 import { authService } from '../services/api';
 import { ROLE_CREDENTIALS } from '../config/authConfig';
+import axios from 'axios';
+import { API_BASE_URL } from '../config/api';
 
 const Login = () => {
     const navigate = useNavigate();
@@ -12,6 +14,22 @@ const Login = () => {
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
+    const [maintenanceSettings, setMaintenanceSettings] = useState({ mode: false, notice: "" });
+
+    React.useEffect(() => {
+        const checkMaintenance = async () => {
+            try {
+                const res = await axios.get(`${API_BASE_URL}/settings`);
+                setMaintenanceSettings({
+                    mode: res.data.maintenanceMode,
+                    notice: res.data.maintenanceNotice || "System is under maintenance. Please try again later."
+                });
+            } catch (err) {
+                console.warn("Failed to check maintenance status");
+            }
+        };
+        checkMaintenance();
+    }, []);
 
     const roles = [
         { label: 'Admin', role: 'admin', color: 'var(--pivot-blue)' },
@@ -25,6 +43,13 @@ const Login = () => {
         e.preventDefault();
         setLoading(true);
         setError('');
+
+        // ENFORCE MAINTENANCE MODE
+        if (maintenanceSettings.mode && selectedRole?.role !== 'admin') {
+            setError(maintenanceSettings.notice);
+            setLoading(false);
+            return;
+        }
 
         try {
             // Delegate all authentication to the API (which handles both hardcoded & DB users)
@@ -149,7 +174,7 @@ const Login = () => {
                                 display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 16px',
                                 background: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', transition: 'all 0.2s'
                             }}>
-                                <Lock size={20} color="#2c3e50" opacity={0.5} />
+                                <LockIcon size={20} color="#2c3e50" opacity={0.5} />
                                 <input
                                     type="password"
                                     value={password}

@@ -2,6 +2,7 @@ import React, { useState, useRef } from 'react';
 import { X, UploadSimple, FilePdf, CheckCircle, Warning, Trash, Blueprint, CaretDown } from '@phosphor-icons/react';
 import axios from 'axios';
 import { API_BASE_URL } from '../config/api';
+import { authService } from '../services/api';
 
 const UploadDrawingModal = ({ onClose, projects, onSuccess }) => {
     const [formData, setFormData] = useState({
@@ -87,12 +88,13 @@ const UploadDrawingModal = ({ onClose, projects, onSuccess }) => {
         setStatus(null);
 
         try {
-            const user = JSON.parse(localStorage.getItem('user'));
+            const user = authService.getCurrentUser();
+            const userId = user?._id || user?.id;
             const payload = {
                 title: `[Drawing Upload] ${formData.drawingName}${formData.drawingNumber ? ` — ${formData.drawingNumber}` : ''}`,
                 issueType: 'Drawing / Design Clarification',
                 message: formData.description?.trim() || `Drawing uploaded: ${formData.drawingName}`,
-                userId: user?.id,
+                userId: userId,
                 email: user?.email,
                 projectName: projects.find(p => p._id === formData.projectId)?.name || '',
                 category: 'Drawing',

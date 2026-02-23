@@ -8,6 +8,13 @@ class SocketService {
         this.socket = null;
     }
 
+    getSocket() {
+        if (!this.socket) {
+            return this.connect();
+        }
+        return this.socket;
+    }
+
     connect() {
         if (this.socket) return;
 

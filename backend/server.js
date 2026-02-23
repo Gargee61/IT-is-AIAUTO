@@ -31,6 +31,11 @@ import { fileURLToPath } from 'url';
 import path from 'path';
 import NotificationService from './services/NotificationService.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import billingRoutes from './routes/billingRoutes.js';
+import documentRoutes from './routes/documentRoutes.js';
+import settingsRoutes from './routes/settingsRoutes.js';
+import maintenanceMiddleware from './middleware/maintenanceMiddleware.js';
+import SystemSettings from './models/SystemSettings.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -87,6 +92,11 @@ app.set("io", io);
 
 /* -------------------- ROUTES -------------------- */
 app.use("/api/auth", authRoutes);
+app.use("/api/settings", settingsRoutes); // Allow settings regardless (Admins only check inside routes usually)
+
+// Protect all other API routes during maintenance
+app.use("/api", maintenanceMiddleware);
+
 app.use("/api/signup", userRoutes); // Signup route
 
 app.use("/api/lead", leadRoutes);
@@ -105,10 +115,39 @@ app.use("/api/redirect", redirectRoutes);
 app.use("/api/site-ops", siteOperationsRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/billing", billingRoutes);
+app.use("/api/documents", documentRoutes);
+
 
 // Serve uploaded files as static assets
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
+
+/* -------------------- MAINTENANCE AUTO-RESOLVER -------------------- */
+setInterval(async () => {
+    try {
+        const settings = await SystemSettings.findOne();
+        if (settings && settings.maintenanceMode && settings.autoDisableMaintenance) {
+            if (settings.maintenanceWindow?.endTime && new Date() > new Date(settings.maintenanceWindow.endTime)) {
+                console.log("🕒 Maintenance window expired. Auto-disabling maintenance mode...");
+                settings.maintenanceMode = false;
+                settings.updatedAt = Date.now();
+                await settings.save();
+
+                // Broadcast 
+                io.emit('settingsUpdated', settings);
+                notificationService.broadcastNotification({
+                    title: "System Back Online (Auto)",
+                    message: "Scheduled maintenance has successfully concluded. System is now operational.",
+                    priority: "medium",
+                    email: true
+                });
+            }
+        }
+    } catch (err) {
+        console.error("Maintenance Auto-Resolver Error:", err);
+    }
+}, 60000); // Check every minute
 
 /* -------------------- HEALTH CHECK -------------------- */
 app.get("/", (req, res) => {

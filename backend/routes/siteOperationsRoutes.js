@@ -9,7 +9,9 @@ const router = express.Router();
 // Get all site logs
 router.get('/logs', async (req, res) => {
     try {
-        const logs = await SiteLog.find().sort({ createdAt: -1 });
+        const { project } = req.query;
+        const filter = project ? { project } : {};
+        const logs = await SiteLog.find(filter).sort({ createdAt: -1 });
         res.json(logs);
     } catch (error) {
         res.status(500).json({ message: error.message });

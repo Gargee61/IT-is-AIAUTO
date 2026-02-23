@@ -30,11 +30,18 @@ router.post('/signup', async (req, res) => {
             email,
             password: hashedPassword,
             role: role || 'Client',
-            status: 'Active' // Set to Active by default for development/demo ease
+            status: 'Pending' // Requires admin approval
         });
 
         const savedUser = await newUser.save();
         console.log(`✅ New user signed up: ${savedUser.name} as ${savedUser.role} (Status: ${savedUser.status})`);
+
+        // Emit socket event for Admin real-time update
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('newUser', savedUser);
+            console.log('📢 Real-time event emitted: newUser (via signup)', savedUser._id);
+        }
 
         // Don't send password back
         const userResponse = savedUser.toObject();
@@ -103,6 +110,13 @@ router.patch('/:id', async (req, res) => {
     try {
         const user = await User.findByIdAndUpdate(req.params.id, req.body, { new: true });
         if (!user) return res.status(404).json({ message: 'User not found' });
+
+        const io = req.app.get('io');
+        if (io) {
+            io.emit('userUpdated', user);
+            console.log('📢 Real-time event emitted: userUpdated', user._id);
+        }
+
         res.json(user);
     } catch (err) {
         console.error('❌ Error updating user:', err.message);

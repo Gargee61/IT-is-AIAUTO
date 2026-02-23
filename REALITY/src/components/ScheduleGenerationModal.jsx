@@ -1,27 +1,46 @@
 import React, { useState } from 'react';
 import { X, Calendar, Buildings, Ruler, Wrench, Clock, CheckCircle } from '@phosphor-icons/react';
+import axios from 'axios';
+import { API_BASE_URL } from '../config/api';
 
 const ScheduleGenerationModal = ({ onClose }) => {
     const [formData, setFormData] = useState({
-        startDate: '',
+        projectName: '',
+        startDate: new Date().toISOString().split('T')[0],
         endDate: '',
         projectType: 'Villa',
-        floors: '',
-        area: '',
+        floors: '1',
+        area: '1500',
         method: 'RCC',
         workingDays: 'Mon-Sat',
         workingHours: '8'
     });
+    const [loading, setLoading] = useState(false);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
         setFormData(prev => ({ ...prev, [name]: value }));
     };
 
-    const handleSubmit = () => {
-        // Handle schedule generation logic here
-        console.log("Generating schedule with:", formData);
-        onClose();
+    const handleSubmit = async () => {
+        if (!formData.projectName) {
+            alert("Please enter a Project Name");
+            return;
+        }
+
+        setLoading(true);
+        try {
+            const response = await axios.post(`${API_BASE_URL}/projects/generate-schedule`, formData);
+            console.log("✅ Schedule generated:", response.data);
+            alert("Schedule generated successfully with " + (response.data.tasksCreated || 0) + " AI-planned tasks.");
+            onClose();
+            // Refresh parent if needed - projects are updated via socket usually
+        } catch (error) {
+            console.error("❌ Schedule generation failed:", error);
+            alert("Failed to generate schedule: " + (error.response?.data?.message || error.message));
+        } finally {
+            setLoading(false);
+        }
     };
 
     return (
@@ -45,7 +64,19 @@ const ScheduleGenerationModal = ({ onClose }) => {
                 </div>
 
                 {/* Form Content */}
-                <div style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
+                <div style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.5rem', maxHeight: '60vh', overflowY: 'auto' }}>
+
+                    <div>
+                        <label style={{ display: 'block', fontSize: '0.85rem', fontWeight: 700, color: '#334155', marginBottom: '8px' }}>Project Name</label>
+                        <input
+                            type="text"
+                            name="projectName"
+                            placeholder="e.g. Skyline Residency Phase 2"
+                            value={formData.projectName}
+                            onChange={handleChange}
+                            style={{ width: '100%', padding: '12px', borderRadius: '10px', border: '1px solid #e2e8f0', fontSize: '1rem', outline: 'none' }}
+                        />
+                    </div>
 
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
                         <div>
@@ -186,13 +217,14 @@ const ScheduleGenerationModal = ({ onClose }) => {
                     </button>
                     <button
                         onClick={handleSubmit}
+                        disabled={loading}
                         style={{
-                            padding: '10px 20px', borderRadius: '10px', background: 'var(--pivot-blue)', color: 'white', border: 'none', fontWeight: 700, cursor: 'pointer',
+                            padding: '10px 20px', borderRadius: '10px', background: loading ? '#94a3b8' : 'var(--pivot-blue)', color: 'white', border: 'none', fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer',
                             display: 'flex', alignItems: 'center', gap: '8px'
                         }}
                     >
                         <CheckCircle size={18} weight="bold" />
-                        Generate Schedule
+                        {loading ? 'AI Generating...' : 'Generate Schedule'}
                     </button>
                 </div>
 

@@ -72,7 +72,7 @@ export const projectService = {
         return response.data;
     },
     update: async (id, data) => {
-        const response = await api.put(`/projects/${id}`, data);
+        const response = await api.patch(`/projects/${id}`, data);
         return response.data;
     }
 };
@@ -97,6 +97,40 @@ export const chatService = {
         const response = await api.post('/chat', messageData);
         return response.data;
     },
+};
+
+export const milestoneService = {
+    getAll: async () => {
+        const response = await api.get('/milestones');
+        return response.data;
+    },
+    getByProject: async (projectId) => {
+        const response = await api.get(`/milestones/project/${projectId}`);
+        return response.data;
+    },
+    create: async (data) => {
+        const response = await api.post('/milestones', data);
+        return response.data;
+    }
+};
+
+export const documentService = {
+    getAll: async (params) => {
+        const response = await api.get('/documents', { params });
+        return response.data;
+    },
+    create: async (data) => {
+        const response = await api.post('/documents', data);
+        return response.data;
+    },
+    update: async (id, data) => {
+        const response = await api.patch(`/documents/${id}`, data);
+        return response.data;
+    },
+    uploadVersion: async (id, data) => {
+        const response = await api.post(`/documents/${id}/version`, data);
+        return response.data;
+    }
 };
 
 export default api;

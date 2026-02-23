@@ -13,11 +13,16 @@ import socketService from '../../services/socket';
 import CreateProjectModal from '../../components/CreateProjectModal';
 import AIPlanningModal from '../../components/AIPlanningModal';
 import ScheduleGenerationModal from '../../components/ScheduleGenerationModal';
+import MilestoneManagementModal from '../../components/MilestoneManagementModal';
+import UploadDocsModal from '../../components/UploadDocsModal';
 
 const BuilderDashboard = () => {
     const [showCreateProjectModal, setShowCreateProjectModal] = useState(false);
     const [showAIPlanningModal, setShowAIPlanningModal] = useState(false);
     const [showScheduleGenerationModal, setShowScheduleGenerationModal] = useState(false);
+    const [showMilestoneModal, setShowMilestoneModal] = useState(false);
+    const [showUploadDocsModal, setShowUploadDocsModal] = useState(false);
+    const [selectedProject, setSelectedProject] = useState(null);
     const [projects, setProjects] = useState([]);
     const [subContractors, setSubContractors] = useState([]);
     const [financialSummary, setFinancialSummary] = useState({ totalBudget: 0, totalSpent: 0 });
@@ -80,18 +85,34 @@ const BuilderDashboard = () => {
 
     const handleCreateProject = async (projectData) => {
         try {
-            const response = await axios.post(`${API_BASE_URL}/projects`, {
+            const payload = {
                 name: projectData.projectName,
-                location: projectData.location || 'New Location',
-                budget: parseFloat(projectData.estimatedCost) || 0,
-                totalUnits: projectData.totalUnits || 0,
-                availableUnits: projectData.totalUnits || 0,
-                status: 'Active'
-            });
-            setProjects([response.data, ...projects]);
+                location: projectData.siteAddress || projectData.location,
+                budget: projectData.estimatedCost ? `$${parseFloat(projectData.estimatedCost).toLocaleString()}` : "$0",
+                description: projectData.description,
+                status: projectData.status || 'Active',
+                startDate: projectData.startDate,
+                endDate: projectData.endDate
+            };
+
+            if (selectedProject) {
+                // Update existing project
+                const response = await axios.patch(`${API_BASE_URL}/projects/${selectedProject._id}`, payload);
+                setProjects(prev => prev.map(p => p._id === selectedProject._id ? response.data : p));
+                console.log('✅ Project updated successfully');
+            } else {
+                // Create new project
+                const response = await axios.post(`${API_BASE_URL}/projects`, payload);
+                setProjects([response.data, ...projects]);
+                console.log('✅ Project created successfully');
+            }
+
             setShowCreateProjectModal(false);
+            setSelectedProject(null);
         } catch (error) {
-            console.error('Error creating project:', error);
+            console.error('Error saving project:', error);
+            const errorMsg = error.response?.data?.message || error.message || 'Unknown error';
+            alert(`Failed to save project: ${errorMsg}`);
         }
     };
 
@@ -132,15 +153,21 @@ const BuilderDashboard = () => {
                     <p style={{ color: '#64748b', fontWeight: 600, fontSize: '1rem', marginTop: '4px' }}>Manage your construction projects and resources</p>
                 </div>
                 <div style={{ display: 'flex', gap: '1rem' }}>
-                    <button style={{
-                        display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px',
-                        background: 'white', color: '#003380', border: '1px solid #003380',
-                        borderRadius: '12px', fontWeight: 700, cursor: 'pointer'
-                    }}>
+                    <button
+                        onClick={() => setShowUploadDocsModal(true)}
+                        style={{
+                            display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px',
+                            background: 'white', color: '#003380', border: '1px solid #003380',
+                            borderRadius: '12px', fontWeight: 700, cursor: 'pointer'
+                        }}
+                    >
                         <FileArrowUp size={20} weight="bold" /> Upload Docs
                     </button>
                     <button
-                        onClick={() => setShowCreateProjectModal(true)}
+                        onClick={() => {
+                            setSelectedProject(null);
+                            setShowCreateProjectModal(true);
+                        }}
                         style={{
                             display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px',
                             background: '#0047AB', color: 'white', border: 'none',
@@ -199,44 +226,31 @@ const BuilderDashboard = () => {
                         </h3>
 
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                            {[
-                                {
-                                    name: 'Skyline Towers (Phase 1)',
-                                    location: 'Downtown Core',
-                                    progress: 45,
-                                    timeline: [
-                                        { label: 'Foundation', date: 'Jan 20', color: '#e6f4ea', textColor: '#1e7e34' },
-                                        { label: 'Structure', date: 'Feb 15', color: '#e0e7ff', textColor: '#4338ca', active: true },
-                                        { label: 'Electrical', date: 'Mar 10', color: '#f1f5f9', textColor: '#64748b' }
-                                    ],
-                                    spent: '1100k',
-                                    total: '2400k',
-                                    resource: { name: 'Alice Smith', initials: 'AS', color: '#0047AB' }
-                                },
-                                {
-                                    name: 'Green Valley Residency',
-                                    location: 'North Suburbs',
-                                    progress: 20,
-                                    timeline: [
-                                        { label: 'Piling', date: 'Jan 25', color: '#e6f4ea', textColor: '#1e7e34' },
-                                        { label: 'Foundation', date: 'Mar 05', color: '#f1f5f9', textColor: '#64748b' }
-                                    ],
-                                    spent: '400k',
-                                    total: '1800k',
-                                    resource: { name: 'John Doe', initials: 'JD', color: '#4338ca' }
-                                }
-                            ].map((project, idx) => (
-                                <div key={idx} style={{
+                            {projects.length > 0 ? projects.map((project, idx) => (
+                                <div key={project._id || idx} style={{
                                     background: 'white', padding: '2rem', borderRadius: '24px',
                                     border: '1px solid #f1f5f9', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)'
                                 }}>
                                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.5rem' }}>
-                                        <div>
-                                            <h4 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>{project.name}</h4>
-                                            <p style={{ fontSize: '0.9rem', color: '#64748b', fontWeight: 600, marginTop: '2px' }}>{project.location}</p>
+                                        <div style={{ flex: 1 }}>
+                                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                                <h4 style={{ fontSize: '1.25rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>{project.name}</h4>
+                                                <button
+                                                    onClick={() => {
+                                                        setSelectedProject(project);
+                                                        setShowCreateProjectModal(true); // Reusing CreateProjectModal for editing
+                                                    }}
+                                                    style={{ background: '#f1f5f9', border: 'none', borderRadius: '8px', padding: '6px', cursor: 'pointer', color: '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s' }}
+                                                    onMouseOver={(e) => e.currentTarget.style.background = '#e2e8f0'}
+                                                    onMouseOut={(e) => e.currentTarget.style.background = '#f1f5f9'}
+                                                >
+                                                    <PencilSimple size={16} weight="bold" />
+                                                </button>
+                                            </div>
+                                            <p style={{ fontSize: '0.9rem', color: '#64748b', fontWeight: 600, marginTop: '2px' }}>{project.location || 'Location not specified'}</p>
                                         </div>
                                         <div style={{ textAlign: 'right' }}>
-                                            <div style={{ fontSize: '1rem', fontWeight: 900, color: '#0047AB' }}>{project.progress}%</div>
+                                            <div style={{ fontSize: '1rem', fontWeight: 900, color: '#0047AB' }}>{project.progress || 0}%</div>
                                             <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 700 }}>Progress</div>
                                         </div>
                                     </div>
@@ -246,16 +260,28 @@ const BuilderDashboard = () => {
                                             <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#475569', display: 'flex', alignItems: 'center', gap: '6px' }}>
                                                 <Calendar size={18} /> Project Timeline
                                             </div>
-                                            <button style={{ background: 'none', border: 'none', color: '#0047AB', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}>Manage Milestones</button>
+                                            <button
+                                                onClick={() => {
+                                                    setSelectedProject(project);
+                                                    setShowMilestoneModal(true);
+                                                }}
+                                                style={{ background: 'none', border: 'none', color: '#0047AB', fontWeight: 700, fontSize: '0.8rem', cursor: 'pointer' }}
+                                            >
+                                                Manage Milestones
+                                            </button>
                                         </div>
                                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
-                                            {project.timeline.map((item, midx) => (
+                                            {(project.timeline || [
+                                                { label: 'Planning', date: 'TBD', color: '#f1f5f9', textColor: '#64748b' },
+                                                { label: 'Foundation', date: 'TBD', color: '#f1f5f9', textColor: '#64748b' },
+                                                { label: 'Structure', date: 'TBD', color: '#f1f5f9', textColor: '#64748b' }
+                                            ]).slice(0, 3).map((item, midx) => (
                                                 <div key={midx} style={{
-                                                    padding: '12px', background: item.color, borderRadius: '12px',
+                                                    padding: '12px', background: item.color || '#f1f5f9', borderRadius: '12px',
                                                     border: item.active ? '1px solid #0047AB' : 'none'
                                                 }}>
-                                                    <div style={{ fontSize: '0.85rem', fontWeight: 800, color: item.textColor }}>{item.label}</div>
-                                                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: item.textColor, opacity: 0.8 }}>{item.date}</div>
+                                                    <div style={{ fontSize: '0.85rem', fontWeight: 800, color: item.textColor || '#64748b' }}>{item.label}</div>
+                                                    <div style={{ fontSize: '0.75rem', fontWeight: 600, color: item.textColor || '#64748b', opacity: 0.8 }}>{item.date}</div>
                                                 </div>
                                             ))}
                                         </div>
@@ -266,28 +292,32 @@ const BuilderDashboard = () => {
                                             <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 700, marginBottom: '8px' }}>Financial Snapshot</div>
                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                                                 <div>
-                                                    <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0f172a' }}>${project.spent}</div>
-                                                    <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>Spent of ${project.total}</div>
+                                                    <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0f172a' }}>{project.spent || '$0'}</div>
+                                                    <div style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 600 }}>Spent of {project.budget || '$0'}</div>
                                                 </div>
                                                 <CurrencyDollar size={24} color="#0047AB" />
                                             </div>
                                         </div>
                                         <div style={{ padding: '1.5rem', background: '#f8fafc', borderRadius: '16px' }}>
-                                            <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 700, marginBottom: '8px' }}>Resources</div>
+                                            <div style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 700, marginBottom: '8px' }}>Assignment</div>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                                 <div style={{
-                                                    width: '32px', height: '32px', borderRadius: '50%', background: project.resource.color,
+                                                    width: '32px', height: '32px', borderRadius: '50%', background: '#0047AB',
                                                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                                                     color: 'white', fontSize: '0.75rem', fontWeight: 800
                                                 }}>
-                                                    {project.resource.initials}
+                                                    {project.assignedTo?.name?.charAt(0) || 'U'}
                                                 </div>
-                                                <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a' }}>{project.resource.name}</span>
+                                                <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a' }}>{project.assignedTo?.name || 'Unassigned'}</span>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
-                            ))}
+                            )) : (
+                                <div style={{ textAlign: 'center', padding: '3rem', background: 'white', borderRadius: '24px', border: '1px dashed #cbd5e1' }}>
+                                    <p style={{ color: '#64748b', fontWeight: 600 }}>No active projects found. Use the buttons above or the AI Advisor to get started.</p>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -393,12 +423,28 @@ const BuilderDashboard = () => {
             {/* Retaining AI Modals */}
             {showCreateProjectModal && (
                 <CreateProjectModal
-                    onClose={() => setShowCreateProjectModal(false)}
+                    project={selectedProject}
+                    onClose={() => {
+                        setShowCreateProjectModal(false);
+                        setSelectedProject(null);
+                    }}
                     onSave={handleCreateProject}
                 />
             )}
             {showAIPlanningModal && <AIPlanningModal onClose={() => setShowAIPlanningModal(false)} />}
             {showScheduleGenerationModal && <ScheduleGenerationModal onClose={() => setShowScheduleGenerationModal(false)} />}
+            {showMilestoneModal && (
+                <MilestoneManagementModal
+                    project={selectedProject}
+                    onClose={() => {
+                        setShowMilestoneModal(false);
+                        setSelectedProject(null);
+                    }}
+                />
+            )}
+            {showUploadDocsModal && (
+                <UploadDocsModal onClose={() => setShowUploadDocsModal(false)} />
+            )}
         </div>
     );
 };

@@ -19,6 +19,9 @@ import ManageAttendance from './pages/dashboards/ManageAttendance';
 import ManageSchedule from './pages/dashboards/ManageSchedule';
 import { authService } from './services/api';
 import socketService from './services/socket';
+import axios from 'axios';
+import { API_BASE_URL } from './config/api';
+import { Gear, Warning, Clock } from '@phosphor-icons/react';
 import './App.css';
 
 function DashboardApp() {
@@ -26,6 +29,56 @@ function DashboardApp() {
   const [isLoaded, setIsLoaded] = useState(false);
   const [user, setUser] = useState(authService.getCurrentUser());
   const [theme, setTheme] = useState(localStorage.getItem('aiauto_theme') || 'glass');
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
+  const [settings, setSettings] = useState(null);
+  const [timeLeft, setTimeLeft] = useState("");
+
+  useEffect(() => {
+    const fetchMaintenanceStatus = async () => {
+      try {
+        const res = await axios.get(`${API_BASE_URL}/settings`);
+        setSettings(res.data);
+        setMaintenanceMode(res.data.maintenanceMode);
+      } catch (err) {
+        console.warn("Failed to fetch maintenance status");
+      }
+    };
+    fetchMaintenanceStatus();
+
+    const socket = socketService.getSocket();
+    if (socket) {
+      socket.on('settingsUpdated', (data) => {
+        setSettings(data);
+        setMaintenanceMode(data.maintenanceMode);
+      });
+    }
+
+    return () => {
+      if (socket) socket.off('settingsUpdated');
+    };
+  }, []);
+
+  // Countdown Logic
+  useEffect(() => {
+    if (maintenanceMode && settings?.maintenanceWindow?.endTime) {
+      const timer = setInterval(() => {
+        const end = new Date(settings.maintenanceWindow.endTime);
+        const now = new Date();
+        const diff = end - now;
+
+        if (diff <= 0) {
+          setTimeLeft("Window Expired");
+          clearInterval(timer);
+        } else {
+          const hours = Math.floor(diff / (1000 * 60 * 60));
+          const mins = Math.floor((diff / (1000 * 60)) % 60);
+          const secs = Math.floor((diff / 1000) % 60);
+          setTimeLeft(`${hours}h ${mins}m ${secs}s`);
+        }
+      }, 1000);
+      return () => clearInterval(timer);
+    }
+  }, [maintenanceMode, settings]);
 
   useEffect(() => {
     // Simple entrance delay for glassmorphic effect
@@ -77,6 +130,60 @@ function DashboardApp() {
 
   if (!user) {
     return <Login onLogin={setUser} />;
+  }
+
+  // ENFORCE MAINTENANCE MODE (Admins are immune)
+  if (maintenanceMode && user.role?.toLowerCase() !== 'admin') {
+    return (
+      <div style={{
+        height: '100vh', width: '100vw', display: 'flex', alignItems: 'center', justifyContent: 'center',
+        background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)', color: 'white', position: 'fixed', zIndex: 99999
+      }}>
+        <div style={{ textAlign: 'center', maxWidth: '400px', padding: '2rem' }}>
+          <div style={{ position: 'relative', marginBottom: '2rem' }}>
+            <Gear size={80} color="#64748b" weight="duotone" style={{ animation: 'spin 4s linear infinite' }} />
+            <Warning size={32} color="#ef4444" weight="fill" style={{ position: 'absolute', bottom: 0, right: 'calc(50% - 40px)' }} />
+          </div>
+          <h1 style={{ fontSize: '2rem', fontWeight: 900, marginBottom: '1rem' }}>Under Maintenance</h1>
+          <p style={{ color: '#94a3b8', lineHeight: '1.6', marginBottom: '2rem' }}>
+            {settings?.maintenanceNotice || "The AI-AUTO platform is currently undergoing scheduled updates to improve your experience."}
+          </p>
+
+          {timeLeft && (
+            <div style={{
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+              padding: '12px', background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.2)',
+              borderRadius: '12px', marginBottom: '2rem', color: '#fca5a5'
+            }}>
+              <Clock size={20} weight="bold" />
+              <span style={{ fontWeight: 800, fontSize: '1.1rem', letterSpacing: '1px' }}>
+                REMAINING: {timeLeft}
+              </span>
+            </div>
+          )}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <button
+              onClick={() => window.location.reload()}
+              style={{
+                padding: '12px', background: '#0047AB', color: 'white', border: 'none', borderRadius: '10px',
+                fontWeight: 700, cursor: 'pointer'
+              }}
+            >
+              Refresh Status
+            </button>
+            <button
+              onClick={handleLogout}
+              style={{ background: 'transparent', color: '#64748b', border: 'none', fontWeight: 600, cursor: 'pointer' }}
+            >
+              Log Out
+            </button>
+          </div>
+        </div>
+        <style>{`
+          @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        `}</style>
+      </div>
+    );
   }
 
   return (
